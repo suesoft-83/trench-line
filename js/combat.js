@@ -14,6 +14,11 @@ export const FIELD_H = 240;
 export const GROUND_Y = 182;
 export const ALLY_TRENCH_X = 52;
 export const ENEMY_TRENCH_X = 432;
+export const MAX_PARTICLES = 180;
+export const MAX_PROJECTILES = 90;
+export const MAX_POPUPS = 36;
+export const MAX_CRATERS = 16;
+export const MAX_BURNZONES = 8;
 
 export class CombatEngine {
   constructor(state, onEvent) {
@@ -41,6 +46,7 @@ export class CombatEngine {
     this.bunker = null;
     this.artilleryTargeting = false;
     this.sectorBanner = null;
+    this.bossStallSec = 0;
     this.resetSector(true);
   }
 
@@ -90,6 +96,11 @@ export class CombatEngine {
     this.spawnEnemy(340);
     this.spawnEnemy(388);
     this.enemySpawnTimer = 1.6;
+    this.bossStallSec = 0;
+    if (sectorStats.isBoss) {
+      const { theater } = getTheaterForSector(this.state.sector);
+      this.showBanner("⚠ BOSS BUNKER", theater.bossName.toUpperCase(), "#f87171");
+    }
   }
 
   addShake(amp, dur = 0.22) {
@@ -98,13 +109,13 @@ export class CombatEngine {
   }
 
   addPopup(x, y, text, color = "#fde047", big = false) {
-    if (this.popups.length > 44) this.popups.shift();
+    if (this.popups.length >= MAX_POPUPS) this.popups.shift();
     this.popups.push({ x, y, text, color, big, life: 0.95, maxLife: 0.95 });
   }
 
   addParticles(x, y, count, color, speedMin = 20, speedMax = 80, gravity = 160, size = 2) {
     for (let i = 0; i < count; i++) {
-      if (this.particles.length > 220) this.particles.shift();
+      if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
       const ang = randRange(-Math.PI, 0);
       const spd = randRange(speedMin, speedMax);
       this.particles.push({
@@ -127,13 +138,15 @@ export class CombatEngine {
     this.addParticles(x, y - 4, big ? 14 : 6, "#fde047", 24, big ? 95 : 55, 85, 2);
     this.addParticles(x, y, big ? 14 : 5, "#57534e", 15, 65, 130, 3);
     this.addParticles(x, y - 6, big ? 8 : 3, "#fef08a", 12, 42, -35, 1.5);
+    if (this.particles.length >= MAX_PARTICLES) this.particles.shift();
     this.particles.push({
       x, y: y - 4, vx: 0, vy: 0,
       life: 0.3, maxLife: 0.3,
       ring: true, maxRadius: Math.max(16, radius * 0.88),
       color: big ? "#fde047" : "#fb923c"
     });
-    if (this.craters.length < 18) {
+    if (this.craters.length >= MAX_CRATERS) this.craters.shift();
+    if (this.craters.length < MAX_CRATERS) {
       this.craters.push({ x: clamp(x, 90, 405), r: big ? 13 : 8 });
     }
   }
@@ -588,6 +601,7 @@ export class CombatEngine {
         if (u.kind === "infantry" && (this.state.doctrine.inf_1 || 0) > 0) {
           if (Math.random() < (this.state.doctrine.inf_1 * 0.18)) {
             this.spawnAlly(u, -8);
+            this.addPopup(ALLY_TRENCH_X + 20, GROUND_Y - 26, "SQUAD!", "#4ade80", false);
           }
         }
         if (u.kind === "armor" && (this.state.doctrine.arm_5 || 0) > 0) {
@@ -829,6 +843,8 @@ export class CombatEngine {
 
     // Progressive Enemy Bunker Damage Particles (smoke < 45%, flames < 20%)
     if (this.bunker && this.bunker.hp > 0) {
+      if (this.bunker.isBoss) this.bossStallSec += dt;
+      else this.bossStallSec = 0;
       const hpRatio = this.bunker.hp / this.bunker.maxHp;
       if (hpRatio < 0.45 && Math.random() < 0.22) {
         this.addParticles(this.bunker.x + randRange(-14, 14), GROUND_Y - (this.bunker.isBoss ? 30 : 18), 1, "#57534e", 6, 18, -32, 3);
@@ -861,6 +877,7 @@ export class CombatEngine {
       }
     }
 
+    while (this.projectiles.length > MAX_PROJECTILES) this.projectiles.shift();
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.x += p.vx * dt;
@@ -881,6 +898,7 @@ export class CombatEngine {
           }
           const art2 = this.state.doctrine.art_2 || 0;
           if (p.fromArtillery && art2 > 0) {
+            if (this.burnZones.length >= MAX_BURNZONES) this.burnZones.shift();
             this.burnZones.push({
               x: p.x,
               r: 34,

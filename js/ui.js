@@ -193,14 +193,53 @@ export class UIManager {
       const { count, cost } = this.getBatch(def.baseCost, def.costGrowth, curLv, s.bonds, mults.costDiscount);
       if (count > 0 && s.bonds >= cost) {
         s.bonds -= cost;
-        s.units[def.id] = curLv + count;
+        const newLv = curLv + count;
+        s.units[def.id] = newLv;
         s.onboarding.boughtFirstUpgrade = true;
         trackDailyProgress(s, "upgrades", count);
-        sound.playUpgrade();
+        if (Math.floor(newLv / MASTERY_STEP) > Math.floor(curLv / MASTERY_STEP)) {
+          sound.playMasteryChime();
+          this.toast(`★ ${def.name} Mastery Lv ${Math.floor(newLv / MASTERY_STEP) * MASTERY_STEP}!`);
+        } else {
+          sound.playUpgrade();
+        }
         if (curLv === 0) {
           this.engine.spawnAlly(def, 0);
           this.toast(`Unlocked ${def.name}!`);
         }
+        checkAchievements(s);
+        this.markDirty();
+      }
+      return;
+    }
+
+    // Quick Buy All Affordable Units (post-Armistice ergonomics!)
+    if (btn.dataset.action === "buy-all-units") {
+      let totalBought = 0;
+      let hitMastery = false;
+      for (let pass = 0; pass < 3; pass++) {
+        let any = false;
+        for (const u of UNITS) {
+          const curLv = s.units[u.id] || 0;
+          const res = calcMaxAffordable(u.baseCost, u.costGrowth, curLv, s.bonds, mults.costDiscount);
+          if (res.count > 0 && s.bonds >= res.cost) {
+            s.bonds -= res.cost;
+            const newLv = curLv + res.count;
+            s.units[u.id] = newLv;
+            totalBought += res.count;
+            any = true;
+            if (curLv === 0) this.engine.spawnAlly(u, 0);
+            if (Math.floor(newLv / MASTERY_STEP) > Math.floor(curLv / MASTERY_STEP)) hitMastery = true;
+          }
+        }
+        if (!any) break;
+      }
+      if (totalBought > 0) {
+        s.onboarding.boughtFirstUpgrade = true;
+        trackDailyProgress(s, "upgrades", totalBought);
+        if (hitMastery) sound.playMasteryChime();
+        else sound.playUpgrade();
+        this.toast(`⚡ Bought +${totalBought} unit levels!`);
         checkAchievements(s);
         this.markDirty();
       }
@@ -317,11 +356,24 @@ export class UIManager {
       if (isDouble) {
         crazySdk.requestRewardedAd(`Double Armistice: +${fmtInt(pending * 2)} Command Medals!`, doReset);
       } else {
-        this.openConfirmModal(
+        this.openModal(
           "Call Armistice?",
-          `Reset your current Sector, War Bonds, Units & Trench Logistics to earn <strong>+${fmtInt(pending)} Command Medals</strong>? Officers, HQ Upgrades, Doctrines & Achievements are kept.`,
-          "Confirm Armistice",
-          doReset
+          `<div>Reset your current Sector, War Bonds, Units & Trench Logistics to earn <strong style="color:var(--medal)">+${fmtInt(pending)} Command Medals</strong>?</div><div class="unit-stats">Officers, Command HQ Upgrades, War Doctrines & Achievements are kept permanently.</div>`,
+          [
+            { label: "Cancel", cls: "", onClick: () => this.closeModal() },
+            { label: `Armistice (+${fmtInt(pending)} ◈)`, cls: "medal-btn", onClick: () => { this.closeModal(); doReset(); } },
+            { label: `📺 2x Medals (+${fmtInt(pending * 2)} ◈)`, cls: "gold-btn", onClick: () => {
+              this.closeModal();
+              crazySdk.requestRewardedAd(`Double Armistice: +${fmtInt(pending * 2)} Command Medals!`, () => {
+                const earned = performArmistice(s, true);
+                this.engine.resetSector(true);
+                sound.playVictory();
+                crazySdk.happytime();
+                this.toast(`◈ 2x Armistice signed! +${fmtInt(earned)} Command Medals!`);
+                this.markDirty();
+              });
+            } }
+          ]
         );
       }
       return;
@@ -486,7 +538,10 @@ export class UIManager {
       this.el.abWhistleCd.style.width = "0%";
     }
 
+    const bossStalled = this.engine.bunker?.isBoss && this.engine.bossStallSec >= 25;
     this.el.abArtillery.classList.toggle("targeting", this.engine.artilleryTargeting);
+    this.el.abArtillery.classList.toggle("pulse-onboard", !!bossStalled && ab.artilleryCd > 0);
+    this.el.abAdBoost.classList.toggle("pulse-onboard", !!bossStalled && boostRem <= 0);
     if (ab.artilleryCd > 0) {
       this.el.abArtillerySub.textContent = `${fmtTime(ab.artilleryCd)} • AD`;
       this.el.abArtilleryCd.style.width = `${Math.min(100, (ab.artilleryCd / 28) * 100)}%`;
@@ -604,6 +659,7 @@ export class UIManager {
         <span class="toolbar-label">Units • Mastery / 25 Lv</span>
         <div class="qty-group">
           ${qtys.map(q => `<button class="qty-btn ${s.buyQty === q ? "active" : ""}" data-qty="${q}">${q === "max" ? "MAX" : "x" + q}</button>`).join("")}
+          <button class="qty-btn buy-all-btn" data-action="buy-all-units" title="Buy all affordable unit levels">ALL</button>
         </div>
       </div>
     `;

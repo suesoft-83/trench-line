@@ -931,3 +931,51 @@ button, canvas {
   }
   .brand-title { font-size: 15px; }
 }
+
+
+/* NARROW MOBILE HUD: zero overlap even when Bonds + Medals + Doctrine Stars are all visible */
+@media (max-width: 520px) {
+  #top-hud {
+    padding: 5px 6px;
+    gap: 4px;
+  }
+  .brand-title {
+    display: none;
+  }
+  .sector-badge {
+    font-size: 10px;
+    padding: 2px 5px;
+  }
+  .hud-currencies {
+    gap: 4px;
+    justify-content: flex-start;
+  }
+  .currency-pill {
+    padding: 2px 5px;
+    gap: 3px;
+  }
+  .cur-main {
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+  .cur-sub {
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .icon-btn {
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+}
+
+.qty-btn.buy-all-btn {
+  background: linear-gradient(180deg, #3f6212 0%, #2a420c 100%);
+  border-color: #84cc16;
+  color: #f7fee7;
+}
+.qty-btn.buy-all-btn:disabled {
+  background: #171c14;
+  border-color: var(--border);
+  color: #5a6354;
+  cursor: not-allowed;
+}

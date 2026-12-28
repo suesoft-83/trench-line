@@ -104,20 +104,37 @@ class SoundEngine {
     osc.stop(t + duration);
   }
 
+  jitter(base, pct = 0.1) {
+    return base * (1 + (Math.random() * 2 - 1) * pct);
+  }
+
   playShot() {
-    if (!this.canPlay("shot", 75)) return;
-    this.noiseBurst(0.055, 1600 + Math.random() * 600, 0.055, "bandpass");
+    if (!this.canPlay("shot", 70)) return;
+    this.noiseBurst(0.055, this.jitter(1850, 0.12), 0.055, "bandpass");
   }
 
   playMachineGun() {
-    if (!this.canPlay("mg", 55)) return;
-    this.noiseBurst(0.04, 2100, 0.04, "bandpass");
+    if (!this.canPlay("mg", 52)) return;
+    this.noiseBurst(0.038, this.jitter(2150, 0.1), 0.04, "bandpass");
   }
 
   playExplosion(big = false) {
     if (!this.canPlay(big ? "bigboom" : "boom", big ? 110 : 85)) return;
-    this.noiseBurst(big ? 0.36 : 0.2, big ? 260 : 420, big ? 0.16 : 0.095, "lowpass");
-    this.tone(big ? 110 : 150, 32, big ? 0.32 : 0.16, "sawtooth", big ? 0.1 : 0.055);
+    this.noiseBurst(big ? 0.36 : 0.2, this.jitter(big ? 260 : 420, 0.1), big ? 0.16 : 0.095, "lowpass");
+    this.tone(this.jitter(big ? 110 : 150, 0.1), 30, big ? 0.32 : 0.16, "sawtooth", big ? 0.095 : 0.05);
+    // Layered low-end sub-bass thump for artillery & heavy cannon
+    if (big) this.tone(68, 24, 0.38, "sine", 0.13);
+  }
+
+  playMasteryChime() {
+    if (!this.canPlay("mastery", 200)) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      setTimeout(() => {
+        if (!this.isEffectivelyMuted() && this.ctx && this.ctx.state === "running") {
+          this.tone(freq, freq * 1.005, 0.22, "triangle", 0.075);
+        }
+      }, i * 65);
+    });
   }
 
   playArtilleryWhistle() {

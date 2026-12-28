@@ -68,6 +68,19 @@ export class BattleRenderer {
       ctx.fillRect(Math.round(cx) + 10, 18 + (i % 3) * 20, 34, 6);
     }
 
+    // Distant Horizon Artillery Flashes (subtle war atmosphere)
+    const flashPhase = Math.sin(t * 2.3) * Math.sin(t * 5.7);
+    if (flashPhase > 0.72) {
+      const fx = 160 + ((Math.floor(t * 3) * 97) % 210);
+      const fy = 124;
+      const rad = 22 + (flashPhase - 0.72) * 55;
+      const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy, rad);
+      fg.addColorStop(0, "rgba(254, 240, 138, 0.32)");
+      fg.addColorStop(1, "rgba(251, 146, 60, 0)");
+      ctx.fillStyle = fg;
+      ctx.fillRect(fx - rad, fy - rad, rad * 2, rad * 2);
+    }
+
     // 2. Parallax Hills & Ruins
     this.drawHills(ctx, pal.hillFar, 134, 26, 0.014, 1.3);
     this.drawHills(ctx, pal.hillNear, 154, 19, 0.022, 3.7);
@@ -93,10 +106,11 @@ export class BattleRenderer {
       ctx.fillRect(Math.round(c.x - c.r * 0.7), GROUND_Y - 1, Math.round(c.r * 1.4), 2);
     }
     for (const bz of engine.burnZones) {
-      ctx.fillStyle = "rgba(249, 115, 22, 0.45)";
-      ctx.fillRect(Math.round(bz.x - bz.r * 0.7), GROUND_Y - 3, Math.round(bz.r * 1.4), 6);
-      ctx.fillStyle = "rgba(253, 224, 71, 0.65)";
-      ctx.fillRect(Math.round(bz.x - bz.r * 0.4), GROUND_Y - 2, Math.round(bz.r * 0.8), 3);
+      const flick = Math.floor(t * 14 + bz.x) % 3;
+      ctx.fillStyle = "rgba(249, 115, 22, 0.55)";
+      ctx.fillRect(Math.round(bz.x - bz.r * 0.75), GROUND_Y - 4 - flick, Math.round(bz.r * 1.5), 7 + flick);
+      ctx.fillStyle = "rgba(253, 224, 71, 0.78)";
+      ctx.fillRect(Math.round(bz.x - bz.r * 0.45), GROUND_Y - 3, Math.round(bz.r * 0.9), 4);
     }
 
     // 4. Allied Home Trench + ALL 6 Logistics Structures
@@ -106,7 +120,7 @@ export class BattleRenderer {
     this.drawEnemyBunker(ctx, pal, engine.bunker, theater, t);
 
     // 6. Units
-    for (const a of engine.allies) this.drawAllyUnit(ctx, a, t);
+    for (const a of engine.allies) this.drawAllyUnit(ctx, a, t, (engine.state.doctrine.arm_2 || 0) > 0);
     for (const e of engine.enemies) this.drawEnemyUnit(ctx, e, theater.id);
 
     // 7. Parachutes & Clickable Gold Bonus Crates
@@ -423,7 +437,7 @@ export class BattleRenderer {
     ctx.fillRect(bx - barW / 2 + 1, GROUND_Y - h - 24, Math.round((barW - 2) * pct), 3);
   }
 
-  drawAllyUnit(ctx, a, t) {
+  drawAllyUnit(ctx, a, t, hasTankShield = false) {
     const x = Math.round(a.x - (a.recoil || 0));
     const bob = a.moving && a.kind !== "air" && a.kind !== "armor" ? (Math.sin(a.anim * 2) > 0 ? -1 : 0) : 0;
     const y = Math.round(a.y + bob);
@@ -456,6 +470,14 @@ export class BattleRenderer {
       const treadOffset = Math.floor(t * 14) % 4;
       for (let wx = -12; wx <= 10; wx += 5) {
         ctx.fillRect(x + wx + (a.moving ? treadOffset % 2 : 0), y - 3, 2, 2);
+      }
+      // Armored Spearhead Reactive Shield Dome Aura
+      if (hasTankShield) {
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(x, y - 6, 28 + Math.sin(t * 5) * 1.5, Math.PI, 0);
+        ctx.stroke();
       }
     } else {
       // Sharper, slightly taller ~17px pixel infantry with backpack & Brodie helmet
@@ -549,6 +571,9 @@ export class BattleRenderer {
         theaterId === "desert_sinai" ? "#d97706" :
         theaterId === "night_fortress" ? "#0f172a" : "#334155";
 
+      // Crisp dark contrast shadow/rim so snow/desert enemies pop cleanly
+      ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      ctx.fillRect(x - 4, y - 13, 8, 9);
       ctx.fillStyle = "#1f2937";
       ctx.fillRect(x - 2, y - 5, 2, 5 + step);
       ctx.fillRect(x + 1, y - 5, 2, 5 - step);
