@@ -40,6 +40,10 @@ export class UIManager {
       btnMute: document.getElementById("btn-mute"),
       btnSettings: document.getElementById("btn-settings"),
 
+      intelDps: document.getElementById("intel-dps"),
+      intelCrit: document.getElementById("intel-crit"),
+      intelHazard: document.getElementById("intel-hazard"),
+      intelOfficers: document.getElementById("intel-officers"),
       theaterName: document.getElementById("theater-name"),
       sectorLabel: document.getElementById("sector-label"),
       sectorHpFill: document.getElementById("sector-hp-fill"),
@@ -433,6 +437,13 @@ export class UIManager {
 
     this.el.btnMute.textContent = s.muted ? "🔇" : "🔊";
 
+    if (this.el.intelDps) {
+      this.el.intelDps.textContent = fmt(this.engine.getTotalArmyDps()) + "/s";
+      this.el.intelCrit.textContent = Math.round(mults.critChance * 100) + "% (x" + mults.critMult.toFixed(1) + ")";
+      this.el.intelHazard.textContent = theater.hazard;
+      const eq = s.roster.filter(Boolean).map(id => COMMANDERS.find(c => c.id === id)?.icon || "").join(" ");
+      this.el.intelOfficers.textContent = eq || "None";
+    }
     this.el.theaterName.textContent = endless
       ? `Endless: ${theater.name} (${modifier.name})`
       : theater.name;
@@ -590,7 +601,7 @@ export class UIManager {
 
     let html = `
       <div class="panel-toolbar">
-        <span class="toolbar-label">8 Unit Tiers • Mastery every 25 Lv</span>
+        <span class="toolbar-label">Units • Mastery / 25 Lv</span>
         <div class="qty-group">
           ${qtys.map(q => `<button class="qty-btn ${s.buyQty === q ? "active" : ""}" data-qty="${q}">${q === "max" ? "MAX" : "x" + q}</button>`).join("")}
         </div>
@@ -959,7 +970,7 @@ export class UIManager {
       const btn = document.createElement("button");
       btn.className = "buy-btn " + (b.cls || "");
       btn.innerHTML = `<span class="buy-label">${b.label}</span>`;
-      btn.addEventListener("click", () => b.onClick?.());
+      btn.addEventListener("click", () => { if (btn.disabled) return; btn.disabled = true; b.onClick?.(); });
       this.el.modalFooter.appendChild(btn);
     }
     this.el.modalBackdrop.classList.remove("hidden");

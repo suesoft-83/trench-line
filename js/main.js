@@ -1,7 +1,7 @@
 // Entry point for TRENCH LINE: No Man's Land
 
 import { loadState, saveState, ensureDailyOrders, computeOfflineEarnings } from "./state.js";
-import { CombatEngine, FIELD_W } from "./combat.js";
+import { CombatEngine, FIELD_W, FIELD_H } from "./combat.js";
 import { BattleRenderer } from "./renderer.js";
 import { UIManager } from "./ui.js";
 import { sound } from "./audio.js";
@@ -28,7 +28,6 @@ async function boot() {
 
   ui = new UIManager(engine);
 
-  // Unlock Web Audio on first user interaction
   const unlockOnce = () => {
     sound.unlock();
     window.removeEventListener("pointerdown", unlockOnce);
@@ -37,21 +36,24 @@ async function boot() {
   window.addEventListener("pointerdown", unlockOnce);
   window.addEventListener("keydown", unlockOnce);
 
-  // Tap/click on canvas to aim & fire Artillery Barrage
+  // Tap/click on canvas: 1) pop clickable Gold Bonus Crates, 2) call Artillery if ready, 3) fire snappy Support Shot!
   canvas.addEventListener("pointerdown", (e) => {
     sound.unlock();
-    if (engine.state.abilities.artilleryCd > 0) return;
     const rect = canvas.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    const fieldX = relX * FIELD_W;
-    if (engine.artilleryTargeting) {
+    const fieldX = ((e.clientX - rect.left) / rect.width) * FIELD_W;
+    const fieldY = ((e.clientY - rect.top) / rect.height) * FIELD_H;
+
+    if (engine.tryTapParachute(fieldX, fieldY)) {
+      ui.markDirty();
+      return;
+    }
+
+    if (engine.state.abilities.artilleryCd <= 0) {
       engine.triggerArtillery(fieldX, false);
       ui.el.artilleryHint.classList.add("hidden");
       ui.toast("💥 Artillery Barrage on target!");
     } else {
-      // Quick-tap battlefield when artillery is ready also fires directly!
-      engine.triggerArtillery(fieldX, false);
-      ui.toast("💥 Artillery Barrage on target!");
+      engine.triggerSupportShot(fieldX);
     }
   });
 
@@ -61,17 +63,14 @@ async function boot() {
 
   crazySdk.gameplayStart();
 
-  // Auto-save every 5 seconds + on page hide
   setInterval(() => saveState(engine.state), 5000);
   window.addEventListener("beforeunload", () => saveState(engine.state));
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") saveState(engine.state);
   });
 
-  // Expose debug handle for automated verification
   window.__TRENCH_GAME__ = { engine, ui };
 
-  // Main animation loop
   let last = performance.now();
   let hudAccum = 0;
 

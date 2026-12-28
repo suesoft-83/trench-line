@@ -1,4 +1,4 @@
-// Real-time side-view trench warfare simulation
+// Real-time side-view trench warfare simulation (Round 2: Support Shots, Bonus Crates, Damage States, Enemy Variety)
 
 import { UNITS, getTheaterForSector } from "./data.js";
 import {
@@ -10,9 +10,9 @@ import { crazySdk } from "./crazySdk.js";
 import { fmt, clamp, randRange } from "./utils.js";
 
 export const FIELD_W = 480;
-export const FIELD_H = 220;
-export const GROUND_Y = 164;
-export const ALLY_TRENCH_X = 48;
+export const FIELD_H = 240;
+export const GROUND_Y = 182;
+export const ALLY_TRENCH_X = 52;
 export const ENEMY_TRENCH_X = 432;
 
 export class CombatEngine {
@@ -32,6 +32,8 @@ export class CombatEngine {
     this.pillboxTimer = 0;
     this.hospitalTimer = 0;
     this.railwayTimer = 14;
+    this.bonusCrateTimer = 26;
+    this.supportShotCd = 0;
     this.passiveAccum = 0;
     this.shakeTime = 0;
     this.shakeAmp = 0;
@@ -68,7 +70,7 @@ export class CombatEngine {
     this.burnZones = [];
     this.craters = [];
     for (let i = 0; i < 4; i++) {
-      this.craters.push({ x: randRange(110, 380), r: randRange(6, 12) });
+      this.craters.push({ x: randRange(115, 380), r: randRange(6, 12) });
     }
     if (fullClear) {
       this.allies = [];
@@ -96,13 +98,13 @@ export class CombatEngine {
   }
 
   addPopup(x, y, text, color = "#fde047", big = false) {
-    if (this.popups.length > 42) this.popups.shift();
+    if (this.popups.length > 44) this.popups.shift();
     this.popups.push({ x, y, text, color, big, life: 0.95, maxLife: 0.95 });
   }
 
   addParticles(x, y, count, color, speedMin = 20, speedMax = 80, gravity = 160, size = 2) {
     for (let i = 0; i < count; i++) {
-      if (this.particles.length > 210) this.particles.shift();
+      if (this.particles.length > 220) this.particles.shift();
       const ang = randRange(-Math.PI, 0);
       const spd = randRange(speedMin, speedMax);
       this.particles.push({
@@ -121,10 +123,9 @@ export class CombatEngine {
   spawnExplosion(x, y, radius, big = false) {
     sound.playExplosion(big);
     this.addShake(big ? 4.8 : 2.2, big ? 0.34 : 0.16);
-    this.addParticles(x, y - 2, big ? 20 : 10, "#fb923c", 32, big ? 130 : 75, 180, big ? 3 : 2);
+    this.addParticles(x, y - 2, big ? 22 : 10, "#fb923c", 32, big ? 130 : 75, 180, big ? 3 : 2);
     this.addParticles(x, y - 4, big ? 14 : 6, "#fde047", 24, big ? 95 : 55, 85, 2);
-    this.addParticles(x, y, big ? 12 : 5, "#57534e", 15, 65, 130, 3);
-    // Rising embers
+    this.addParticles(x, y, big ? 14 : 5, "#57534e", 15, 65, 130, 3);
     this.addParticles(x, y - 6, big ? 8 : 3, "#fef08a", 12, 42, -35, 1.5);
     this.particles.push({
       x, y: y - 4, vx: 0, vy: 0,
@@ -133,7 +134,7 @@ export class CombatEngine {
       color: big ? "#fde047" : "#fb923c"
     });
     if (this.craters.length < 18) {
-      this.craters.push({ x: clamp(x, 85, 405), r: big ? 13 : 8 });
+      this.craters.push({ x: clamp(x, 90, 405), r: big ? 13 : 8 });
     }
   }
 
@@ -149,7 +150,7 @@ export class CombatEngine {
       id: unitDef.id,
       kind: unitDef.kind,
       x: isAir ? -24 : ALLY_TRENCH_X + 6 + offsetX + randRange(-3, 3),
-      y: isAir ? 42 + randRange(-7, 7) : GROUND_Y + randRange(-3, 3),
+      y: isAir ? 48 + randRange(-8, 8) : GROUND_Y + randRange(-3, 3),
       hp: stats.hp,
       maxHp: stats.hp,
       dmg: stats.dmg,
@@ -180,21 +181,35 @@ export class CombatEngine {
     let speed = 28;
     let fireRate = 0.95;
 
-    if (s >= 12 && r > 0.84) {
+    if (s >= 18 && r > 0.88) {
+      type = "armored_car";
+      hpMult = 2.6;
+      dmgMult = 1.6;
+      range = 132;
+      speed = 24;
+      fireRate = 1.6;
+    } else if (s >= 12 && r > 0.78) {
       type = "tank";
       hpMult = 3.2;
       dmgMult = 1.9;
       range = 125;
       speed = 15;
       fireRate = 0.5;
-    } else if (s >= 6 && r > 0.68) {
+    } else if (s >= 9 && r > 0.65) {
+      type = "flamer";
+      hpMult = 1.5;
+      dmgMult = 1.45;
+      range = 62;
+      speed = 31;
+      fireRate = 1.5;
+    } else if (s >= 6 && r > 0.52) {
       type = "mg";
       hpMult = 1.35;
       dmgMult = 0.85;
       range = 115;
       speed = 22;
       fireRate = 2.0;
-    } else if (s >= 3 && r > 0.5) {
+    } else if (s >= 3 && r > 0.38) {
       type = "grenadier";
       hpMult = 1.15;
       dmgMult = 1.3;
@@ -217,12 +232,76 @@ export class CombatEngine {
       speed,
       fireRate,
       fireCd: randRange(0.2, 0.8),
-      bondValue: Math.round(secStats.killBond * (type === "tank" ? 2.5 : 1)),
+      bondValue: Math.round(secStats.killBond * (type === "tank" || type === "armored_car" ? 2.5 : 1)),
       anim: Math.random() * 10,
       hitFlash: 0,
       recoil: 0,
       moving: true
     });
+  }
+
+  // Clickable Gold Bonus Parachute Crate check
+  tryTapParachute(fieldX, fieldY) {
+    for (let i = this.parachutes.length - 1; i >= 0; i--) {
+      const c = this.parachutes[i];
+      if (Math.hypot(c.x - fieldX, (c.y - 6) - fieldY) <= 30) {
+        const mult = c.bonus ? 2.5 : 1.25;
+        const reward = Math.round(c.reward * mult);
+        this.state.bonds += reward;
+        this.state.totalBondsEarned += reward;
+        let msg = `CRATE +${fmt(reward)}★`;
+        if (c.bonus && this.state.highestSector >= 5 && Math.random() < 0.25) {
+          this.state.medals += 1;
+          msg += " +1◈!";
+        }
+        sound.playVictory();
+        this.addPopup(c.x, c.y - 14, msg, "#fde047", true);
+        this.addParticles(c.x, c.y, 14, "#fde047", 25, 85, 110, 2.5);
+        this.parachutes.splice(i, 1);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Snappy active-play Trench Support Shot when Artillery is on cooldown (0.25s CD)
+  triggerSupportShot(targetX) {
+    if (this.supportShotCd > 0) return false;
+    this.supportShotCd = 0.25;
+    const mults = computeMultipliers(this.state);
+    const tx = clamp(targetX, ALLY_TRENCH_X + 20, ENEMY_TRENCH_X + 6);
+
+    let topDps = 8;
+    for (const u of UNITS) {
+      const lv = this.state.units[u.id] || 0;
+      if (lv > 0) {
+        const st = getUnitStats(u, lv, mults, this.state);
+        if (st.dps > topDps) topDps = st.dps;
+      }
+    }
+    const dmg = topDps * 0.42;
+    const flight = 0.24;
+    const g = 240;
+    const sx = ALLY_TRENCH_X + 6;
+    const sy = GROUND_Y - 14;
+    const vx = (tx - sx) / flight;
+    const vy = ((GROUND_Y - sy) - 0.5 * g * flight * flight) / flight;
+
+    this.projectiles.push({
+      side: "ally",
+      kind: "grenade",
+      x: sx,
+      y: sy,
+      vx,
+      vy,
+      gravity: g,
+      dmg,
+      splash: 32,
+      isCrit: Math.random() < mults.critChance
+    });
+    this.addParticles(sx + 2, sy, 3, "#fef08a", 15, 45, 20, 2);
+    sound.playShot();
+    return true;
   }
 
   triggerWhistle() {
@@ -251,7 +330,6 @@ export class CombatEngine {
     }
     cx = clamp(cx, 95, ENEMY_TRENCH_X + 6);
 
-    // Balanced tactical burst: shreds infantry waves & chunks ~20-30% of bunkers without one-shotting
     const secStats = getSectorEnemyStats(this.state.sector);
     let topDps = 12;
     for (const u of UNITS) {
@@ -294,29 +372,32 @@ export class CombatEngine {
     return true;
   }
 
-  triggerSupplyDrop() {
-    if (this.state.abilities.supplyCd > 0) return false;
+  triggerSupplyDrop(isBonus = false) {
+    if (!isBonus && this.state.abilities.supplyCd > 0) return false;
     const mults = computeMultipliers(this.state);
     const bps = getPassiveBondsPerSec(this.state, mults);
     const secStats = getSectorEnemyStats(this.state.sector);
     const reward = Math.max(
-      Math.round(secStats.clearBond * 0.9 * mults.bondGain),
-      Math.round(bps * 24)
+      Math.round(secStats.clearBond * (isBonus ? 0.55 : 0.9) * mults.bondGain),
+      Math.round(bps * (isBonus ? 14 : 24))
     ) * mults.abilityPower;
 
     this.parachutes.push({
-      x: randRange(125, 260),
+      x: randRange(130, 320),
       y: 12,
-      vy: 56,
+      vy: isBonus ? 30 : 54,
       sway: Math.random() * Math.PI * 2,
-      reward: Math.round(reward)
+      reward: Math.round(reward),
+      bonus: isBonus
     });
 
-    this.state.abilities.supplyCd = 40 * mults.cooldownMult;
-    this.state.stats.abilitiesUsed += 1;
-    trackDailyProgress(this.state, "abilities", 1);
-    sound.playUpgrade();
-    checkAchievements(this.state);
+    if (!isBonus) {
+      this.state.abilities.supplyCd = 40 * mults.cooldownMult;
+      this.state.stats.abilitiesUsed += 1;
+      trackDailyProgress(this.state, "abilities", 1);
+      sound.playUpgrade();
+      checkAchievements(this.state);
+    }
     return true;
   }
 
@@ -325,7 +406,7 @@ export class CombatEngine {
     enemy.hp -= dmg;
     enemy.hitFlash = 0.12;
     if (isCrit) {
-      this.addPopup(enemy.x, enemy.y - 18, fmt(dmg) + "!", "#fb923c", true);
+      this.addPopup(enemy.x, enemy.y - 20, fmt(dmg) + "!", "#fb923c", true);
     }
     if (enemy.hp <= 0) {
       this.onEnemyKilled(enemy, mults);
@@ -335,12 +416,12 @@ export class CombatEngine {
   dealDamageToBunker(rawDmg, isCrit, mults, fromArtillery = false) {
     if (!this.bunker || this.bunker.hp <= 0) return;
     let dmg = rawDmg * (isCrit ? mults.critMult : 1);
-    if (fromArtillery) dmg *= 0.65; // Reinforced bunker roof vs artillery
+    if (fromArtillery) dmg *= 0.65;
     if (this.bunker.isBoss) dmg *= mults.bossDmgMult;
     this.bunker.hp = Math.max(0, this.bunker.hp - dmg);
     this.bunker.hitFlash = 0.12;
     if (isCrit) {
-      this.addPopup(this.bunker.x - 10, this.bunker.y - 34, fmt(dmg) + "!", "#facc15", true);
+      this.addPopup(this.bunker.x - 10, this.bunker.y - 36, fmt(dmg) + "!", "#facc15", true);
     }
     if (this.bunker.hp <= 0) {
       this.onSectorCleared(mults);
@@ -353,8 +434,8 @@ export class CombatEngine {
     this.state.totalBondsEarned += reward;
     this.state.stats.totalKills += 1;
     trackDailyProgress(this.state, "kills", 1);
-    this.addPopup(enemy.x, enemy.y - 14, "+" + fmt(reward) + "★", "#facc15", false);
-    this.addParticles(enemy.x, enemy.y - 6, 5, "#dc2626", 15, 55, 160, 2);
+    this.addPopup(enemy.x, enemy.y - 16, "+" + fmt(reward) + "★", "#facc15", false);
+    this.addParticles(enemy.x, enemy.y - 8, 5, "#dc2626", 15, 55, 160, 2);
     sound.playBond();
   }
 
@@ -367,9 +448,11 @@ export class CombatEngine {
     this.state.stats.sectorsCleared += 1;
     trackDailyProgress(this.state, "sectors", 1);
 
-    this.spawnExplosion(this.bunker.x, this.bunker.y - 14, 78, true);
+    // Dramatic rubble & fire burst
+    this.spawnExplosion(this.bunker.x, this.bunker.y - 14, 82, true);
+    this.addParticles(this.bunker.x, this.bunker.y - 12, 16, "#78716c", 45, 140, 240, 3);
     sound.playVictory();
-    this.addPopup(this.bunker.x - 28, this.bunker.y - 44, "+" + fmt(reward) + "★", "#4ade80", true);
+    this.addPopup(this.bunker.x - 28, this.bunker.y - 46, "+" + fmt(reward) + "★", "#4ade80", true);
 
     let droppedCrate = false;
     if (secStats.isBoss) {
@@ -426,9 +509,30 @@ export class CombatEngine {
     this.onEvent("sectorCleared", clearedSector);
   }
 
+  getTotalArmyDps() {
+    const mults = computeMultipliers(this.state);
+    let total = 0;
+    for (const u of UNITS) {
+      const lv = this.state.units[u.id] || 0;
+      if (lv > 0) total += getUnitStats(u, lv, mults, this.state).dps;
+    }
+    return total;
+  }
+
   update(dt) {
     this.time += dt;
     this.state.stats.playTimeSec += dt;
+
+    if (this.supportShotCd > 0) this.supportShotCd = Math.max(0, this.supportShotCd - dt);
+
+    // Periodic clickable Gold Bonus Parachute Crate
+    this.bonusCrateTimer -= dt;
+    if (this.bonusCrateTimer <= 0) {
+      this.bonusCrateTimer = randRange(28, 42);
+      if (this.parachutes.length < 2) {
+        this.triggerSupplyDrop(true);
+      }
+    }
 
     if (this.sectorBanner) {
       this.sectorBanner.life -= dt;
@@ -513,14 +617,15 @@ export class CombatEngine {
           this.projectiles.push({
             side: "ally",
             kind: "tracer",
-            x: ALLY_TRENCH_X + 8,
-            y: GROUND_Y - 14,
+            x: ALLY_TRENCH_X + 10,
+            y: GROUND_Y - 16,
             vx: 310,
-            vy: (target.y - (GROUND_Y - 14)) * 0.3,
+            vy: (target.y - (GROUND_Y - 16)) * 0.3,
             dmg,
             splash: 0,
             isCrit: Math.random() < mults.critChance
           });
+          this.addParticles(ALLY_TRENCH_X + 12, GROUND_Y - 16, 2, "#fef08a", 15, 35, 10, 2);
           sound.playMachineGun();
         }
       }
@@ -536,7 +641,7 @@ export class CombatEngine {
         for (const a of this.allies) {
           if (a.hp < a.maxHp) {
             a.hp = Math.min(a.maxHp, a.hp + a.maxHp * pct);
-            this.addParticles(a.x, a.y - 10, 2, "#4ade80", 10, 28, -20, 2);
+            this.addParticles(a.x, a.y - 12, 2, "#4ade80", 10, 28, -20, 2);
           }
         }
       }
@@ -612,8 +717,8 @@ export class CombatEngine {
           const splash = a.splash * (1 + (this.state.doctrine.art_4 || 0) * 0.2);
 
           if (a.projectile === "flame") {
-            this.addParticles(a.x + 12, a.y - 8, 6, "#f97316", 40, 95, -15, 3);
-            this.addParticles(a.x + 16, a.y - 8, 4, "#fde047", 35, 80, -10, 2);
+            this.addParticles(a.x + 12, a.y - 10, 6, "#f97316", 40, 95, -15, 3);
+            this.addParticles(a.x + 16, a.y - 10, 4, "#fde047", 35, 80, -10, 2);
             let hitAny = false;
             for (const e of this.enemies) {
               if (e.x >= a.x - 4 && e.x <= a.x + a.range + 12) {
@@ -630,12 +735,12 @@ export class CombatEngine {
             const flight = a.projectile === "mortar" ? 0.9 : 0.55;
             const g = a.projectile === "mortar" ? 310 : 260;
             const vx = (tx - a.x) / flight;
-            const vy = ((ty - (a.y - 10)) - 0.5 * g * flight * flight) / flight;
+            const vy = ((ty - (a.y - 12)) - 0.5 * g * flight * flight) / flight;
             this.projectiles.push({
               side: "ally",
               kind: a.projectile,
               x: a.x + 6,
-              y: a.y - 10,
+              y: a.y - 12,
               vx, vy, gravity: g,
               dmg, splash, isCrit
             });
@@ -644,8 +749,8 @@ export class CombatEngine {
             this.projectiles.push({
               side: "ally",
               kind: a.projectile,
-              x: a.x + (a.kind === "armor" ? 16 : 8),
-              y: a.y - (a.kind === "armor" ? 14 : 9),
+              x: a.x + (a.kind === "armor" ? 18 : 9),
+              y: a.y - (a.kind === "armor" ? 15 : 11),
               vx: a.projectile === "shell" ? 240 : 320,
               vy: 0,
               dmg, splash, isCrit
@@ -653,9 +758,9 @@ export class CombatEngine {
             if (a.projectile === "tracer") sound.playMachineGun();
             else sound.playShot();
             if (a.kind === "armor") {
-              this.addParticles(a.x + 18, a.y - 15, 5, "#d6d3d1", 12, 42, -15, 2.5);
+              this.addParticles(a.x + 18, a.y - 16, 5, "#d6d3d1", 12, 42, -15, 2.5);
             }
-            this.addParticles(a.x + (a.kind === "armor" ? 18 : 9), a.y - (a.kind === "armor" ? 14 : 9), 2, "#fef08a", 15, 45, 20, 2);
+            this.addParticles(a.x + (a.kind === "armor" ? 18 : 10), a.y - (a.kind === "armor" ? 15 : 11), 2, "#fef08a", 15, 45, 20, 2);
           }
         }
       }
@@ -702,11 +807,14 @@ export class CombatEngine {
         if (e.fireCd <= 0) {
           e.fireCd = 1 / e.fireRate;
           e.recoil = 2;
+          if (e.type === "flamer") {
+            this.addParticles(e.x - 10, e.y - 10, 4, "#f97316", 20, 60, -10, 2.5);
+          }
           this.projectiles.push({
             side: "enemy",
             kind: e.type === "tank" ? "shell" : "bullet",
-            x: e.x - 8,
-            y: e.y - 9,
+            x: e.x - 9,
+            y: e.y - 11,
             vx: -260,
             vy: 0,
             dmg: e.dmg
@@ -719,7 +827,16 @@ export class CombatEngine {
       }
     }
 
+    // Progressive Enemy Bunker Damage Particles (smoke < 45%, flames < 20%)
     if (this.bunker && this.bunker.hp > 0) {
+      const hpRatio = this.bunker.hp / this.bunker.maxHp;
+      if (hpRatio < 0.45 && Math.random() < 0.22) {
+        this.addParticles(this.bunker.x + randRange(-14, 14), GROUND_Y - (this.bunker.isBoss ? 30 : 18), 1, "#57534e", 6, 18, -32, 3);
+      }
+      if (hpRatio < 0.2 && Math.random() < 0.35) {
+        this.addParticles(this.bunker.x + randRange(-14, 12), GROUND_Y - (this.bunker.isBoss ? 22 : 12), 1, "#f97316", 8, 22, -45, 2.5);
+      }
+
       if (this.bunker.hitFlash > 0) this.bunker.hitFlash -= dt;
       if (this.bunker.recoil > 0) this.bunker.recoil = Math.max(0, this.bunker.recoil - dt * 12);
       this.bunker.fireTimer -= dt;
@@ -734,7 +851,7 @@ export class CombatEngine {
               side: "enemy",
               kind: this.bunker.isBoss ? "shell" : "bullet",
               x: this.bunker.x - 16,
-              y: this.bunker.y - 16,
+              y: this.bunker.y - 18,
               vx: -230,
               vy: 0,
               dmg: secStats.troopDmg * (this.bunker.isBoss ? 2.0 : 1.15)
@@ -815,9 +932,9 @@ export class CombatEngine {
               if (reviveChance > 0 && Math.random() < reviveChance) {
                 a.hp = a.maxHp * 0.75;
                 a.x = ALLY_TRENCH_X + 10;
-                this.addPopup(a.x, a.y - 18, "REVIVED!", "#4ade80", false);
+                this.addPopup(a.x, a.y - 20, "REVIVED!", "#4ade80", false);
               } else {
-                this.addParticles(a.x, a.y - 6, 4, "#9ca3af", 10, 40, 150, 2);
+                this.addParticles(a.x, a.y - 8, 4, "#9ca3af", 10, 40, 150, 2);
                 this.allies.splice(ai, 1);
               }
             }

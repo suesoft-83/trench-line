@@ -43,8 +43,16 @@
     <main id="main-layout">
       <!-- LEFT / TOP: BATTLEFIELD + ABILITIES -->
       <section id="battlefield-pane">
+        <!-- DESKTOP FRONTLINE INTEL STRIP -->
+        <div id="desktop-intel-strip">
+          <div class="intel-stat"><span class="intel-lbl">ARMY DPS</span><strong id="intel-dps">0</strong></div>
+          <div class="intel-stat"><span class="intel-lbl">CRIT</span><strong id="intel-crit">5%</strong></div>
+          <div class="intel-stat"><span class="intel-lbl">HAZARD</span><strong id="intel-hazard">Heavy Mud</strong></div>
+          <div class="intel-stat"><span class="intel-lbl">HQ OFFICERS</span><strong id="intel-officers">None</strong></div>
+        </div>
+
         <div id="canvas-wrap">
-          <canvas id="battle-canvas" width="480" height="220"></canvas>
+          <canvas id="battle-canvas" width="480" height="240"></canvas>
           <div id="battle-overlay-top">
             <div id="theater-name">Western Front Mud</div>
             <div id="sector-progress-wrap">
@@ -97,6 +105,11 @@
               <span class="ab-sub" id="ab-ad-boost-sub">10m AD</span>
             </span>
           </button>
+        </div>
+
+        <!-- DESKTOP TACTICAL TIP BAR -->
+        <div id="desktop-tip-bar">
+          <span>💡 Tap No Man's Land anytime for Support Fire or to pop Gold Supply Crates • Call Armistice at Sector 5+ for Command Medals</span>
         </div>
       </section>
 

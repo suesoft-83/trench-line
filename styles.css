@@ -173,8 +173,8 @@ button, canvas {
 #canvas-wrap {
   position: relative;
   width: 100%;
-  aspect-ratio: 480 / 220;
-  max-height: 36dvh;
+  aspect-ratio: 480 / 240;
+  max-height: 38dvh;
   background: #10140e;
   overflow: hidden;
   cursor: crosshair;
@@ -426,13 +426,18 @@ button, canvas {
 
 .badge {
   position: absolute;
-  top: 6px;
-  right: 5px;
-  min-width: 8px;
-  height: 8px;
+  top: 5px;
+  right: 4px;
+  min-width: 6px;
+  height: 6px;
   border-radius: 99px;
   background: #ef4444;
   border: 1px solid #131711;
+}
+
+#desktop-intel-strip,
+#desktop-tip-bar {
+  display: none;
 }
 
 #tab-content {
@@ -455,10 +460,11 @@ button, canvas {
 }
 
 .toolbar-label {
-  font-size: 11px;
+  font-size: 10.5px;
   color: var(--text-muted);
   font-weight: 700;
   text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .qty-group {
@@ -874,11 +880,41 @@ button, canvas {
     gap: 12px;
     background: radial-gradient(circle at 50% 45%, #1a2117 0%, #0d100b 100%);
   }
+  #desktop-intel-strip {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    width: 100%;
+    max-width: 820px;
+  }
+  .intel-stat {
+    background: #171d14;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 6px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .intel-lbl { font-size: 9px; font-weight: 800; color: var(--text-muted); letter-spacing: 0.6px; }
+  .intel-stat strong { font-size: 12px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #desktop-tip-bar {
+    display: block;
+    width: 100%;
+    max-width: 820px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    background: rgba(23, 29, 20, 0.75);
+    border: 1px solid #2a3325;
+    border-radius: var(--radius);
+    padding: 6px 10px;
+  }
   #canvas-wrap {
     width: 100%;
     max-width: 820px;
-    aspect-ratio: 480 / 220;
-    max-height: calc(100dvh - 138px);
+    aspect-ratio: 480 / 240;
+    max-height: calc(100dvh - 210px);
     border: 2px solid var(--border-bright);
     border-radius: var(--radius);
     box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
