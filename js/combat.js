@@ -51,6 +51,8 @@ export class CombatEngine {
     this.bossSpecialCd = 6.5;
     this.bossTelegraph = null;
     this.bossSpecialCd = 6.5;
+    this.bossTelegraph = null;
+    this.bossSpecialCd = 6.5;
     this.pillboxFlash = 0;
     this.hospitalPulse = 0;
     this.breakthroughCharge = 0;
@@ -445,7 +447,7 @@ export class CombatEngine {
   }
 
   dealDamageToBunker(rawDmg, isCrit, mults, fromArtillery = false) {
-    if (!this.bunker || this.bunker.hp <= 0) return;
+    if (!this.bunker || this.bunker.hp <= 0) return false;
     let dmg = rawDmg * (isCrit ? mults.critMult : 1);
     if (fromArtillery) dmg *= 0.65;
     if (this.bunker.isBoss) dmg *= mults.bossDmgMult;
@@ -456,7 +458,9 @@ export class CombatEngine {
     }
     if (this.bunker.hp <= 0) {
       this.onSectorCleared(mults);
+      return true;
     }
+    return false;
   }
 
   addBreakthroughCharge(amount) {
@@ -793,7 +797,7 @@ export class CombatEngine {
               }
             }
             if (distToBunker <= a.range + 10) {
-              this.dealDamageToBunker(dmg, isCrit, mults);
+              if (this.dealDamageToBunker(dmg, isCrit, mults)) return;
               hitAny = true;
             }
             if (hitAny) sound.playShot();
@@ -975,6 +979,7 @@ export class CombatEngine {
     while (this.projectiles.length > MAX_PROJECTILES) this.projectiles.shift();
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
+      if (!p) continue;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.gravity) p.vy += p.gravity * dt;
@@ -989,7 +994,7 @@ export class CombatEngine {
             }
           }
           if (Math.abs(this.bunker.x - p.x) <= radius + 16) {
-            this.dealDamageToBunker(p.dmg, p.isCrit, mults, !!p.fromArtillery);
+            if (this.dealDamageToBunker(p.dmg, p.isCrit, mults, !!p.fromArtillery)) break;
           }
           const art2 = this.state.doctrine.art_2 || 0;
           if (p.fromArtillery && art2 > 0) {
@@ -1022,7 +1027,7 @@ export class CombatEngine {
         }
         if (!hit && p.x >= this.bunker.x - 16) {
           if (p.splash > 0) this.spawnExplosion(p.x, GROUND_Y - 6, p.splash, false);
-          this.dealDamageToBunker(p.dmg, p.isCrit, mults, false);
+          if (this.dealDamageToBunker(p.dmg, p.isCrit, mults, false)) break;
           hit = true;
         }
         if (hit || p.x > FIELD_W + 20) {
