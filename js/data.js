@@ -1,5 +1,7 @@
 // Game configuration & static definitions for TRENCH LINE: No Man's Land
 
+import { fmt } from "./utils.js";
+
 export const THEATERS = [
   {
     id: "western_mud",
@@ -8,16 +10,16 @@ export const THEATERS = [
     shortName: "T1",
     sectors: [1, 15],
     weather: "rain",
-    hazard: "Heavy Mud (-10% enemy speed, gritty trench fight)",
+    hazard: "Heavy Mud (-8% enemy speed)",
     bossName: "Iron Pillbox",
     bossType: "pillbox",
     palette: {
-      skyTop: "#2b3538",
-      skyBottom: "#5c6864",
-      hillFar: "#38413a",
-      hillNear: "#2c3329",
-      groundTop: "#4d3e2b",
-      groundDeep: "#2c2216",
+      skyTop: "#263033",
+      skyBottom: "#576561",
+      hillFar: "#353f38",
+      hillNear: "#283025",
+      groundTop: "#4f3f2b",
+      groundDeep: "#2a2015",
       trenchWood: "#5e462c",
       accent: "#7a8c76"
     }
@@ -33,7 +35,7 @@ export const THEATERS = [
     bossName: "Heavy Howitzer Battery",
     bossType: "howitzer",
     palette: {
-      skyTop: "#363826",
+      skyTop: "#333622",
       skyBottom: "#6d7042",
       hillFar: "#46482e",
       hillNear: "#333622",
@@ -54,8 +56,8 @@ export const THEATERS = [
     bossName: "Armored Snow Train",
     bossType: "train",
     palette: {
-      skyTop: "#1f2d3d",
-      skyBottom: "#607c94",
+      skyTop: "#1d2b3b",
+      skyBottom: "#5e7a93",
       hillFar: "#4a6173",
       hillNear: "#324454",
       groundTop: "#cfdbe3",
@@ -154,14 +156,14 @@ export const UNITS = [
     icon: "🪖",
     role: "Frontline Infantry",
     kind: "infantry",
-    baseCost: 12,
-    costGrowth: 1.14,
-    baseDmg: 7,
-    baseHp: 38,
+    baseCost: 15,
+    costGrowth: 1.16,
+    baseDmg: 6,
+    baseHp: 42,
     range: 92,
     speed: 34,
-    fireRate: 1.15,
-    spawnTime: 2.3,
+    fireRate: 1.1,
+    spawnTime: 2.4,
     projectile: "bullet",
     splash: 0
   },
@@ -171,14 +173,14 @@ export const UNITS = [
     icon: "💣",
     role: "Grenadier • Splash",
     kind: "infantry",
-    baseCost: 85,
-    costGrowth: 1.15,
-    baseDmg: 28,
-    baseHp: 75,
+    baseCost: 110,
+    costGrowth: 1.165,
+    baseDmg: 24,
+    baseHp: 85,
     range: 78,
     speed: 38,
     fireRate: 0.65,
-    spawnTime: 3.4,
+    spawnTime: 3.5,
     projectile: "grenade",
     splash: 34
   },
@@ -188,14 +190,14 @@ export const UNITS = [
     icon: "🔫",
     role: "Rapid Suppressor",
     kind: "infantry",
-    baseCost: 480,
-    costGrowth: 1.15,
-    baseDmg: 34,
-    baseHp: 135,
+    baseCost: 750,
+    costGrowth: 1.17,
+    baseDmg: 28,
+    baseHp: 150,
     range: 125,
     speed: 25,
-    fireRate: 2.8,
-    spawnTime: 4.5,
+    fireRate: 2.7,
+    spawnTime: 4.6,
     projectile: "tracer",
     splash: 0
   },
@@ -205,14 +207,14 @@ export const UNITS = [
     icon: "🔥",
     role: "Close Cone AoE",
     kind: "infantry",
-    baseCost: 2800,
-    costGrowth: 1.155,
-    baseDmg: 145,
-    baseHp: 340,
+    baseCost: 5200,
+    costGrowth: 1.175,
+    baseDmg: 120,
+    baseHp: 390,
     range: 64,
     speed: 32,
-    fireRate: 2.1,
-    spawnTime: 5.5,
+    fireRate: 2.0,
+    spawnTime: 5.6,
     projectile: "flame",
     splash: 46
   },
@@ -222,10 +224,10 @@ export const UNITS = [
     icon: "🎯",
     role: "Long-Range Shells",
     kind: "artillery",
-    baseCost: 18000,
-    costGrowth: 1.16,
-    baseDmg: 580,
-    baseHp: 320,
+    baseCost: 42000,
+    costGrowth: 1.18,
+    baseDmg: 520,
+    baseHp: 360,
     range: 245,
     speed: 19,
     fireRate: 0.42,
@@ -239,10 +241,10 @@ export const UNITS = [
     icon: "⚡",
     role: "Armored Shock • Crit",
     kind: "infantry",
-    baseCost: 140000,
-    costGrowth: 1.16,
-    baseDmg: 1450,
-    baseHp: 1300,
+    baseCost: 380000,
+    costGrowth: 1.18,
+    baseDmg: 1350,
+    baseHp: 1500,
     range: 96,
     speed: 46,
     fireRate: 1.85,
@@ -257,10 +259,10 @@ export const UNITS = [
     icon: "🛡️",
     role: "Heavy Armor • Cannon",
     kind: "armor",
-    baseCost: 1250000,
-    costGrowth: 1.165,
-    baseDmg: 6800,
-    baseHp: 7800,
+    baseCost: 4200000,
+    costGrowth: 1.185,
+    baseDmg: 6500,
+    baseHp: 9000,
     range: 145,
     speed: 18,
     fireRate: 0.55,
@@ -274,10 +276,10 @@ export const UNITS = [
     icon: "✈️",
     role: "Air Strike • Carpet Bomb",
     kind: "air",
-    baseCost: 14000000,
-    costGrowth: 1.17,
+    baseCost: 55000000,
+    costGrowth: 1.19,
     baseDmg: 28000,
-    baseHp: 4500,
+    baseHp: 5200,
     range: 420,
     speed: 95,
     fireRate: 2.5,
@@ -293,38 +295,38 @@ export const TRENCH_UPGRADES = [
     name: "Barbed Wire",
     icon: "⛓️",
     desc: "Slows enemies near your trench & deals thorn damage.",
-    baseCost: 40,
-    costGrowth: 1.38,
+    baseCost: 50,
+    costGrowth: 1.42,
     maxLevel: 50,
-    effectText: (lv) => lv === 0 ? "Not built" : `-${Math.min(60, 12 + lv * 1.5).toFixed(0)}% enemy speed, ${lv * 18} thorn DPS`
+    effectText: (lv, mults) => lv === 0 ? "Not built" : `-${Math.min(60, 12 + lv * 1.5).toFixed(0)}% enemy speed, ${fmt(lv * 18 * (mults?.allDmg || 1))} thorn DPS`
   },
   {
     id: "pillbox",
     name: "Concrete Pillbox",
     icon: "🏰",
     desc: "Auto-firing home defense turret mounted on your trench.",
-    baseCost: 120,
-    costGrowth: 1.35,
+    baseCost: 160,
+    costGrowth: 1.4,
     maxLevel: 100,
-    effectText: (lv) => lv === 0 ? "Not built" : `Fires ${(1 + lv * 0.08).toFixed(1)}/s at ${Math.round(25 * Math.pow(1.22, lv - 1))} base dmg`
+    effectText: (lv, mults) => lv === 0 ? "Not built" : `${(1 + lv * 0.08).toFixed(1)} shots/s • ${fmt(22 * Math.pow(1.2, lv - 1) * (mults?.allDmg || 1))} dmg`
   },
   {
     id: "hospital",
     name: "Field Hospital",
     icon: "🏥",
     desc: "Heals frontline troops & revives fallen allies.",
-    baseCost: 350,
-    costGrowth: 1.42,
+    baseCost: 420,
+    costGrowth: 1.45,
     maxLevel: 50,
-    effectText: (lv) => lv === 0 ? "Not built" : `+${(lv * 2.5).toFixed(1)}% HP/5s heal & ${Math.min(45, 5 + lv * 1.2).toFixed(0)}% revive chance`
+    effectText: (lv) => lv === 0 ? "Not built" : `+${(lv * 2.5).toFixed(1)}% HP heal & ${Math.min(45, 5 + lv * 1.2).toFixed(0)}% revive chance`
   },
   {
     id: "ammo_depot",
     name: "Ammo Depot",
     icon: "📦",
     desc: "Boosts global fire rate for all units.",
-    baseCost: 600,
-    costGrowth: 1.45,
+    baseCost: 750,
+    costGrowth: 1.48,
     maxLevel: 50,
     effectText: (lv) => `+${lv * 6}% global fire rate`
   },
@@ -333,8 +335,8 @@ export const TRENCH_UPGRADES = [
     name: "Supply Train",
     icon: "🚂",
     desc: "Generates passive War Bonds/sec & boosts offline earnings.",
-    baseCost: 220,
-    costGrowth: 1.36,
+    baseCost: 260,
+    costGrowth: 1.4,
     maxLevel: 100,
     effectText: (lv) => lv === 0 ? "Not built" : `Passive War Bonds/sec & +${lv * 5}% offline rate`
   },
@@ -343,8 +345,8 @@ export const TRENCH_UPGRADES = [
     name: "Intel Bunker",
     icon: "📡",
     desc: "Increases global Crit Chance & Boss Crate drop chance.",
-    baseCost: 1200,
-    costGrowth: 1.5,
+    baseCost: 1500,
+    costGrowth: 1.52,
     maxLevel: 40,
     effectText: (lv) => `+${(lv * 1.2).toFixed(1)}% crit chance & +${(lv * 2).toFixed(0)}% Boss crate odds`
   }
@@ -490,10 +492,10 @@ export const COMMANDERS = [
 ];
 
 export const HQ_UPGRADES = [
-  { id: "hq_dmg", name: "Iron Barrage", icon: "⚔️", desc: "+25% All Unit Damage per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
-  { id: "hq_hp", name: "Steel Helmets", icon: "🪖", desc: "+25% All Unit HP per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
+  { id: "hq_dmg", name: "Iron Barrage", icon: "⚔️", desc: "+30% All Unit Damage per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
+  { id: "hq_hp", name: "Steel Helmets", icon: "🪖", desc: "+30% All Unit HP per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
   { id: "hq_spawn", name: "Rapid Mobilization", icon: "⚡", desc: "+12% Unit Spawn Speed per level", baseCost: 3, costGrowth: 1.65, maxLevel: 25 },
-  { id: "hq_bonds", name: "War Economy", icon: "★", desc: "+25% War Bond Gain per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
+  { id: "hq_bonds", name: "War Economy", icon: "★", desc: "+30% War Bond Gain per level", baseCost: 2, costGrowth: 1.55, maxLevel: 50 },
   { id: "hq_start_bonds", name: "War Chest", icon: "💰", desc: "Start after Armistice with bonus War Bonds", baseCost: 3, costGrowth: 1.75, maxLevel: 20 },
   { id: "hq_offline", name: "Supply Logistics", icon: "🕒", desc: "+2h Offline Cap (up to 24h) & +15% Offline Rate", baseCost: 4, costGrowth: 1.75, maxLevel: 8 },
   { id: "hq_crit", name: "Sharpshooter Drill", icon: "🎯", desc: "+3% Crit Chance & +25% Crit Damage", baseCost: 4, costGrowth: 1.7, maxLevel: 15 },
@@ -599,8 +601,8 @@ export const MASTERY_STEP = 25;
 export function getMasteryMultiplier(level) {
   const milestones = Math.floor(level / MASTERY_STEP);
   if (milestones <= 0) return 1;
-  // 25 -> 2x, 50 -> 5x, 75 -> 15x, 100 -> 60x, then x3 per 25 levels
-  const table = [1, 2, 5, 15, 60];
+  // 25 -> 2x, 50 -> 4.5x, 75 -> 11x, 100 -> 30x, then x2.6 per 25 levels
+  const table = [1, 2, 4.5, 11, 30];
   if (milestones < table.length) return table[milestones];
-  return table[table.length - 1] * Math.pow(3, milestones - (table.length - 1));
+  return table[table.length - 1] * Math.pow(2.6, milestones - (table.length - 1));
 }

@@ -1,30 +1,60 @@
-// Procedural Web Audio API sound effects (zero external assets)
+// Procedural Web Audio API sound effects (CrazyGames QA compliant: auto-suspends on hidden/ad)
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.adMuted = false;
+    this.hiddenMuted = false;
     this.lastPlayed = {};
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => {
+        this.setHiddenMuted(document.hidden);
+      });
+    }
   }
 
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) {
-        this.ctx = new AC();
-      }
+      if (AC) this.ctx = new AC();
     }
-    if (this.ctx && this.ctx.state === "suspended") {
+    this.syncContextState();
+  }
+
+  isEffectivelyMuted() {
+    return this.muted || this.adMuted || this.hiddenMuted;
+  }
+
+  syncContextState() {
+    if (!this.ctx) return;
+    if (this.isEffectivelyMuted()) {
+      if (this.ctx.state === "running") {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (this.ctx.state === "suspended") {
       this.ctx.resume().catch(() => {});
     }
   }
 
   setMuted(m) {
     this.muted = !!m;
+    this.syncContextState();
+  }
+
+  setAdMuted(m) {
+    this.adMuted = !!m;
+    this.syncContextState();
+  }
+
+  setHiddenMuted(m) {
+    this.hiddenMuted = !!m;
+    this.syncContextState();
   }
 
   canPlay(key, minGapMs = 60) {
-    if (this.muted || !this.ctx || this.ctx.state !== "running") return false;
+    if (this.isEffectivelyMuted() || !this.ctx || this.ctx.state !== "running") return false;
     const now = performance.now();
     if (this.lastPlayed[key] && now - this.lastPlayed[key] < minGapMs) return false;
     this.lastPlayed[key] = now;
@@ -76,23 +106,23 @@ class SoundEngine {
 
   playShot() {
     if (!this.canPlay("shot", 75)) return;
-    this.noiseBurst(0.055, 1600 + Math.random() * 600, 0.06, "bandpass");
+    this.noiseBurst(0.055, 1600 + Math.random() * 600, 0.055, "bandpass");
   }
 
   playMachineGun() {
     if (!this.canPlay("mg", 55)) return;
-    this.noiseBurst(0.04, 2100, 0.045, "bandpass");
+    this.noiseBurst(0.04, 2100, 0.04, "bandpass");
   }
 
   playExplosion(big = false) {
     if (!this.canPlay(big ? "bigboom" : "boom", big ? 110 : 85)) return;
-    this.noiseBurst(big ? 0.36 : 0.2, big ? 260 : 420, big ? 0.18 : 0.1, "lowpass");
-    this.tone(big ? 110 : 150, 32, big ? 0.32 : 0.16, "sawtooth", big ? 0.11 : 0.06);
+    this.noiseBurst(big ? 0.36 : 0.2, big ? 260 : 420, big ? 0.16 : 0.095, "lowpass");
+    this.tone(big ? 110 : 150, 32, big ? 0.32 : 0.16, "sawtooth", big ? 0.1 : 0.055);
   }
 
   playArtilleryWhistle() {
     if (!this.canPlay("artw", 250)) return;
-    this.tone(1300, 380, 0.42, "sine", 0.06);
+    this.tone(1300, 380, 0.42, "sine", 0.055);
   }
 
   playWhistle() {
@@ -109,7 +139,7 @@ class SoundEngine {
     lfoGain.gain.setValueAtTime(140, t);
     lfo.connect(lfoGain);
     lfoGain.connect(osc.frequency);
-    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.setValueAtTime(0.085, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -120,13 +150,13 @@ class SoundEngine {
   }
 
   playBond() {
-    if (!this.canPlay("bond", 120)) return;
-    this.tone(880, 1320, 0.07, "triangle", 0.045);
+    if (!this.canPlay("bond", 130)) return;
+    this.tone(880, 1320, 0.07, "triangle", 0.04);
   }
 
   playUpgrade() {
     if (!this.canPlay("upg", 50)) return;
-    this.tone(520, 780, 0.08, "triangle", 0.07);
+    this.tone(520, 780, 0.08, "triangle", 0.065);
   }
 
   playCrateReveal(rarity = "common") {
@@ -138,8 +168,8 @@ class SoundEngine {
       : [392, 523, 659];
     notes.forEach((n, idx) => {
       setTimeout(() => {
-        if (!this.muted && this.ctx && this.ctx.state === "running") {
-          this.tone(n, n * 1.01, 0.18, "triangle", 0.08);
+        if (!this.isEffectivelyMuted() && this.ctx && this.ctx.state === "running") {
+          this.tone(n, n * 1.01, 0.18, "triangle", 0.075);
         }
       }, idx * 85);
     });
@@ -149,8 +179,8 @@ class SoundEngine {
     if (!this.canPlay("win", 300)) return;
     [392, 523, 659].forEach((n, i) => {
       setTimeout(() => {
-        if (!this.muted && this.ctx && this.ctx.state === "running") {
-          this.tone(n, n, 0.14, "square", 0.05);
+        if (!this.isEffectivelyMuted() && this.ctx && this.ctx.state === "running") {
+          this.tone(n, n, 0.14, "square", 0.045);
         }
       }, i * 80);
     });

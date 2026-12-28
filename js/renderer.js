@@ -1,12 +1,14 @@
-// Crisp pixel-art HTML5 Canvas battlefield renderer
+// Crisp DPR-aware pixel-art HTML5 Canvas battlefield renderer
 
 import { getTheaterForSector } from "./data.js";
 import { FIELD_W, FIELD_H, GROUND_Y, ALLY_TRENCH_X, ENEMY_TRENCH_X } from "./combat.js";
+import { fmt } from "./utils.js";
 
 export class BattleRenderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
+    this.scale = 1;
     this.weather = [];
     for (let i = 0; i < 48; i++) {
       this.weather.push({
@@ -16,11 +18,29 @@ export class BattleRenderer {
         size: 1 + Math.floor(Math.random() * 2)
       });
     }
+    this.syncResolution();
+  }
+
+  syncResolution() {
+    const rect = this.canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const targetScale = Math.max(1, Math.min(3, Math.round((rect.width * dpr) / FIELD_W)));
+    const targetW = FIELD_W * targetScale;
+    const targetH = FIELD_H * targetScale;
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+      this.scale = targetScale;
+    }
   }
 
   render(engine) {
+    this.syncResolution();
     const ctx = this.ctx;
+    ctx.setTransform(this.scale, 0, 0, this.scale, 0, 0);
     ctx.imageSmoothingEnabled = false;
+
     const { theater } = getTheaterForSector(engine.state.sector);
     const pal = theater.palette;
     const t = engine.time;
@@ -39,7 +59,6 @@ export class BattleRenderer {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, FIELD_W, GROUND_Y);
 
-    // Night Searchlights & Flares
     if (theater.weather === "night") {
       this.drawNightEffects(ctx, t);
     }
@@ -63,7 +82,6 @@ export class BattleRenderer {
     ctx.fillStyle = pal.groundDeep;
     ctx.fillRect(0, GROUND_Y + 14, FIELD_W, FIELD_H - GROUND_Y - 14);
 
-    // Pixel ground speckles
     ctx.fillStyle = "rgba(0,0,0,0.22)";
     for (let x = 8; x < FIELD_W; x += 18) {
       ctx.fillRect(x, GROUND_Y + 4 + ((x * 7) % 9), 4, 2);
@@ -78,7 +96,7 @@ export class BattleRenderer {
       ctx.fillRect(Math.round(c.x - c.r * 0.7), GROUND_Y - 1, Math.round(c.r * 1.4), 2);
     }
 
-    // Burning Craters (Artillery Supremacy Doctrine)
+    // Burning Craters
     for (const bz of engine.burnZones) {
       ctx.fillStyle = "rgba(249, 115, 22, 0.45)";
       ctx.fillRect(Math.round(bz.x - bz.r * 0.7), GROUND_Y - 3, Math.round(bz.r * 1.4), 6);
@@ -89,26 +107,18 @@ export class BattleRenderer {
     // 4. Allied Trench, Barbed Wire & Pillbox
     this.drawAlliedTrench(ctx, pal, engine.state);
 
-    // 5. Enemy Trench / Boss Bunker
-    this.drawEnemyBunker(ctx, pal, engine.bunker, theater);
+    // 5. Enemy Trench / Distinct Theater Boss Bunker
+    this.drawEnemyBunker(ctx, pal, engine.bunker, theater, t);
 
     // 6. Units
-    for (const a of engine.allies) {
-      this.drawAllyUnit(ctx, a, t);
-    }
-    for (const e of engine.enemies) {
-      this.drawEnemyUnit(ctx, e);
-    }
+    for (const a of engine.allies) this.drawAllyUnit(ctx, a, t);
+    for (const e of engine.enemies) this.drawEnemyUnit(ctx, e);
 
     // 7. Parachute Supply Drops
-    for (const c of engine.parachutes) {
-      this.drawParachute(ctx, c);
-    }
+    for (const c of engine.parachutes) this.drawParachute(ctx, c);
 
     // 8. Projectiles
-    for (const p of engine.projectiles) {
-      this.drawProjectile(ctx, p);
-    }
+    for (const p of engine.projectiles) this.drawProjectile(ctx, p);
 
     // 9. Particles & Shockwaves
     for (const pt of engine.particles) {
@@ -130,10 +140,10 @@ export class BattleRenderer {
       }
     }
 
-    // 10. Theater Weather Overlay
+    // 10. Theater Weather
     this.drawWeather(ctx, theater.weather, t);
 
-    // 11. Whistle Charge Banner Tint
+    // 11. Whistle Charge Tint
     if (engine.state.abilities.whistleActive > 0) {
       ctx.fillStyle = "rgba(74, 222, 128, 0.08)";
       ctx.fillRect(0, 0, FIELD_W, FIELD_H);
@@ -151,6 +161,28 @@ export class BattleRenderer {
       ctx.fillText(pop.text, Math.round(pop.x), Math.round(pop.y));
     }
     ctx.globalAlpha = 1;
+
+    // 13. Dramatic On-Canvas Sector / Theater Transition Banner
+    if (engine.sectorBanner) {
+      const b = engine.sectorBanner;
+      const alpha = Math.min(1, b.life / 0.45, (b.maxLife - b.life) / 0.18 + 0.2);
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.fillStyle = "rgba(12, 16, 11, 0.82)";
+      ctx.fillRect(88, 66, 304, 42);
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(88, 66, 304, 42);
+      ctx.font = "bold 12px monospace";
+      ctx.fillStyle = b.color;
+      ctx.fillText(b.text, FIELD_W / 2, 84);
+      if (b.sub) {
+        ctx.font = "bold 9px monospace";
+        ctx.fillStyle = "#e8e4d5";
+        ctx.fillText(b.sub, FIELD_W / 2, 99);
+      }
+      ctx.globalAlpha = 1;
+    }
+
     ctx.restore();
   }
 
@@ -169,13 +201,10 @@ export class BattleRenderer {
 
   drawRuins(ctx, color, theaterId) {
     ctx.fillStyle = color;
-    // Ruined trees / posts / peaks
     if (theaterId === "desert_sinai") {
-      // Distant palm/ruin silhouettes
       ctx.fillRect(140, 146, 12, 16);
       ctx.fillRect(320, 142, 18, 20);
     } else {
-      // Shattered trees & posts
       const posts = [110, 195, 285, 365];
       for (const px of posts) {
         ctx.fillRect(px, 140, 3, 22);
@@ -186,7 +215,6 @@ export class BattleRenderer {
   }
 
   drawNightEffects(ctx, t) {
-    // Sweeping searchlight beams
     ctx.save();
     for (let i = 0; i < 2; i++) {
       const originX = i === 0 ? 120 : 370;
@@ -199,7 +227,6 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
     }
-    // Star flare
     const fy = 26 + ((t * 10) % 70);
     ctx.fillStyle = "#fef08a";
     ctx.fillRect(240, Math.round(fy), 3, 3);
@@ -211,14 +238,12 @@ export class BattleRenderer {
   }
 
   drawAlliedTrench(ctx, pal, state) {
-    // Sandbags & wooden parapet
     ctx.fillStyle = pal.trenchWood;
     ctx.fillRect(0, GROUND_Y - 10, ALLY_TRENCH_X, 26);
     ctx.fillStyle = "#8c7a5b";
     for (let i = 0; i < 4; i++) {
       ctx.fillRect(ALLY_TRENCH_X - 8, GROUND_Y - 14 + i * 4, 12, 3);
     }
-    // Allied flag
     ctx.fillStyle = "#d6d3d1";
     ctx.fillRect(14, GROUND_Y - 34, 2, 24);
     ctx.fillStyle = "#38bdf8";
@@ -226,17 +251,15 @@ export class BattleRenderer {
     ctx.fillStyle = "#facc15";
     ctx.fillRect(20, GROUND_Y - 31, 4, 2);
 
-    // Concrete Pillbox if built
     if ((state.trench.pillbox || 0) > 0) {
       ctx.fillStyle = "#64748b";
       ctx.fillRect(ALLY_TRENCH_X - 18, GROUND_Y - 22, 20, 14);
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(ALLY_TRENCH_X - 5, GROUND_Y - 17, 7, 3);
       ctx.fillStyle = "#94a3b8";
-      ctx.fillRect(ALLY_TRENCH_X + 2, GROUND_Y - 16, 7, 2); // turret barrel
+      ctx.fillRect(ALLY_TRENCH_X + 2, GROUND_Y - 16, 7, 2);
     }
 
-    // Field Hospital tent if built
     if ((state.trench.hospital || 0) > 0) {
       ctx.fillStyle = "#e7e5e4";
       ctx.fillRect(2, GROUND_Y - 22, 16, 12);
@@ -245,7 +268,6 @@ export class BattleRenderer {
       ctx.fillRect(7, GROUND_Y - 17, 6, 2);
     }
 
-    // Barbed Wire if built
     if ((state.trench.barbed_wire || 0) > 0) {
       ctx.strokeStyle = "#9ca3af";
       ctx.lineWidth = 1;
@@ -260,84 +282,121 @@ export class BattleRenderer {
     }
   }
 
-  drawEnemyBunker(ctx, pal, bunker, theater) {
+  drawEnemyBunker(ctx, pal, bunker, theater, t) {
     if (!bunker) return;
     const bx = bunker.x;
     const isBoss = bunker.isBoss;
-    const w = isBoss ? 44 : 28;
-    const h = isBoss ? 34 : 20;
+    const flash = bunker.hitFlash > 0;
+    const rec = Math.round(bunker.recoil || 0);
+    const w = isBoss ? 48 : 28;
+    const h = isBoss ? 36 : 20;
 
-    ctx.fillStyle = bunker.hitFlash > 0 ? "#ffffff" : (isBoss ? "#3f2e2e" : "#4b5563");
-    ctx.fillRect(bx - w / 2, GROUND_Y - h + 4, w, h);
+    if (!isBoss) {
+      ctx.fillStyle = flash ? "#ffffff" : "#4b5563";
+      ctx.fillRect(bx - w / 2, GROUND_Y - h + 4, w, h);
+      ctx.fillStyle = "#374151";
+      ctx.fillRect(bx - w / 2 - 2, GROUND_Y - h + 2, w + 4, 5);
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(bx - w / 2 + 2, GROUND_Y - h / 2, 10, 4);
+      ctx.fillStyle = "#1f2937";
+      ctx.fillRect(bx - w / 2 - 6 + rec, GROUND_Y - h / 2 + 1, 8, 2);
+    } else {
+      // Theater-distinct Boss Bunker silhouettes
+      const bt = theater.bossType;
+      ctx.fillStyle = flash ? "#ffffff" : "#3f2e2e";
+      ctx.fillRect(bx - 24, GROUND_Y - 32, 48, 36);
+      ctx.fillStyle = "#991b1b";
+      ctx.fillRect(bx - 26, GROUND_Y - 34, 52, 5);
 
-    // Roof / armor trim
-    ctx.fillStyle = isBoss ? "#991b1b" : "#374151";
-    ctx.fillRect(bx - w / 2 - 2, GROUND_Y - h + 2, w + 4, 5);
-
-    // Gun slit & barrel
-    ctx.fillStyle = "#111827";
-    ctx.fillRect(bx - w / 2 + 2, GROUND_Y - h / 2, 10, 4);
-    ctx.fillStyle = "#1f2937";
-    ctx.fillRect(bx - w / 2 - (isBoss ? 12 : 6), GROUND_Y - h / 2 + 1, isBoss ? 14 : 8, isBoss ? 4 : 2);
-
-    // Boss extra turret / details
-    if (isBoss) {
-      ctx.fillStyle = "#52525b";
-      ctx.fillRect(bx - 10, GROUND_Y - h - 8, 22, 10);
-      ctx.fillStyle = "#ef4444";
-      ctx.fillRect(bx - 2, GROUND_Y - h - 5, 6, 3);
-      ctx.fillStyle = "#27272a";
-      ctx.fillRect(bx - 24, GROUND_Y - h - 5, 16, 3);
+      if (bt === "train") {
+        // Armored Snow Train
+        ctx.fillStyle = "#1f2937";
+        ctx.fillRect(bx - 26, GROUND_Y - 4, 52, 6);
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(bx - 12, GROUND_Y - 44, 8, 12); // smokestack
+        ctx.fillStyle = "rgba(226,232,240,0.45)";
+        ctx.fillRect(bx - 10 + Math.sin(t * 4) * 3, GROUND_Y - 52, 10, 5);
+      } else if (bt === "howitzer" || bt === "siegegun") {
+        // Giant angled siege cannon
+        ctx.fillStyle = "#27272a";
+        ctx.fillRect(bx - 38 + rec, GROUND_Y - 36, 26, 6);
+        ctx.fillStyle = "#52525b";
+        ctx.fillRect(bx - 14, GROUND_Y - 42, 24, 10);
+      } else if (bt === "landship") {
+        // Desert Landship treads & sponsons
+        ctx.fillStyle = "#1c1917";
+        ctx.fillRect(bx - 28, GROUND_Y - 6, 56, 8);
+        ctx.fillStyle = "#92400e";
+        ctx.fillRect(bx - 22, GROUND_Y - 28, 44, 22);
+      } else if (bt === "citadel") {
+        // Dreadnought Citadel multi-tier tower
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(bx - 18, GROUND_Y - 48, 36, 16);
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(bx - 14, GROUND_Y - 42, 12, 3);
+        ctx.fillRect(bx - 22, GROUND_Y - 24, 16, 4);
+      } else {
+        // Iron Pillbox dome & twin guns
+        ctx.fillStyle = "#52525b";
+        ctx.fillRect(bx - 14, GROUND_Y - 42, 28, 10);
+      }
+      // Main boss cannon barrel
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(bx - 36 + rec, GROUND_Y - 22, 18, 4);
     }
 
     // Enemy crimson flag
     ctx.fillStyle = "#9ca3af";
-    ctx.fillRect(bx + 8, GROUND_Y - h - 16, 2, 18);
+    ctx.fillRect(bx + 10, GROUND_Y - h - 18, 2, 20);
     ctx.fillStyle = "#dc2626";
-    ctx.fillRect(bx + 10, GROUND_Y - h - 16, 11, 7);
+    ctx.fillRect(bx + 12, GROUND_Y - h - 18, 12, 7);
 
-    // Mini HP bar above bunker
+    // Bunker HP bar
     const pct = Math.max(0, bunker.hp / bunker.maxHp);
+    const barW = isBoss ? 52 : 38;
     ctx.fillStyle = "#111";
-    ctx.fillRect(bx - 20, GROUND_Y - h - 22, 40, 4);
+    ctx.fillRect(bx - barW / 2, GROUND_Y - h - 25, barW, 5);
     ctx.fillStyle = isBoss ? "#ef4444" : "#f97316";
-    ctx.fillRect(bx - 19, GROUND_Y - h - 21, Math.round(38 * pct), 2);
+    ctx.fillRect(bx - barW / 2 + 1, GROUND_Y - h - 24, Math.round((barW - 2) * pct), 3);
   }
 
   drawAllyUnit(ctx, a, t) {
-    const x = Math.round(a.x);
-    const y = Math.round(a.y);
+    const x = Math.round(a.x - (a.recoil || 0));
+    const bob = a.moving && a.kind !== "air" && a.kind !== "armor" ? (Math.sin(a.anim * 2) > 0 ? -1 : 0) : 0;
+    const y = Math.round(a.y + bob);
     const flash = a.hitFlash > 0;
-    const step = Math.sin(a.anim) > 0 ? 1 : 0;
+    const step = a.moving ? (Math.sin(a.anim) > 0 ? 1 : 0) : 0;
 
     if (a.kind === "air") {
+      // Ground shadow on No Man's Land
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.fillRect(x - 10, GROUND_Y + 2, 20, 3);
       // Biplane Bomber
       ctx.fillStyle = flash ? "#fff" : "#65a30d";
       ctx.fillRect(x - 14, y - 3, 24, 5);
       ctx.fillStyle = "#a3e635";
-      ctx.fillRect(x - 8, y - 7, 14, 3); // top wing
-      ctx.fillRect(x - 6, y + 2, 12, 2); // bottom wing
+      ctx.fillRect(x - 8, y - 7, 14, 3);
+      ctx.fillRect(x - 6, y + 2, 12, 2);
       ctx.fillStyle = "#fde047";
-      ctx.fillRect(x + 10, y - 4 + (Math.floor(t * 30) % 2), 2, 7); // propeller
+      ctx.fillRect(x + 10, y - 4 + (Math.floor(t * 36) % 2), 2, 7);
       return;
     }
 
     if (a.kind === "armor") {
-      // Mark IV Heavy Tank
       ctx.fillStyle = flash ? "#fff" : "#365314";
       ctx.fillRect(x - 13, y - 13, 26, 11);
       ctx.fillStyle = "#4d7c0f";
-      ctx.fillRect(x - 7, y - 18, 13, 6); // turret
+      ctx.fillRect(x - 7, y - 18, 13, 6);
       ctx.fillStyle = "#1f2937";
-      ctx.fillRect(x + 6, y - 16, 12, 3); // cannon
+      ctx.fillRect(x + 6, y - 16, 12, 3);
       ctx.fillStyle = "#1c1917";
-      ctx.fillRect(x - 14, y - 4, 28, 5); // treads
+      ctx.fillRect(x - 14, y - 4, 28, 5);
       ctx.fillStyle = "#78716c";
+      const treadOffset = Math.floor(t * 14) % 4;
       for (let wx = -11; wx <= 10; wx += 5) {
-        ctx.fillRect(x + wx + step, y - 3, 2, 2);
+        ctx.fillRect(x + wx + (a.moving ? treadOffset % 2 : 0), y - 3, 2, 2);
       }
     } else {
-      // Pixel Infantry variants
       const bodyColor =
         a.id === "stormtrooper" ? "#334155" :
         a.id === "flamer" ? "#b45309" :
@@ -345,23 +404,19 @@ export class BattleRenderer {
         a.id === "mg" ? "#4d7c0f" :
         a.id === "raider" ? "#713f12" : "#576838";
 
-      // Legs
       ctx.fillStyle = "#292524";
       ctx.fillRect(x - 2, y - 4, 2, 4 + step);
       ctx.fillRect(x + 1, y - 4, 2, 4 - step);
-      // Torso
       ctx.fillStyle = flash ? "#fff" : bodyColor;
       ctx.fillRect(x - 3, y - 10, 6, 6);
-      // Helmet
       ctx.fillStyle = flash ? "#fff" : "#6b7c4f";
       ctx.fillRect(x - 3, y - 14, 7, 4);
-      // Weapon
       ctx.fillStyle = "#1f2937";
       if (a.id === "mortar") {
         ctx.fillRect(x + 3, y - 8, 5, 6);
       } else if (a.id === "flamer") {
         ctx.fillStyle = "#ef4444";
-        ctx.fillRect(x - 5, y - 10, 2, 5); // fuel tank
+        ctx.fillRect(x - 5, y - 10, 2, 5);
         ctx.fillStyle = "#1f2937";
         ctx.fillRect(x + 2, y - 9, 8, 2);
       } else {
@@ -369,14 +424,12 @@ export class BattleRenderer {
       }
     }
 
-    // Reactive shield shimmer
     if (a.shielded) {
       ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
       ctx.lineWidth = 1;
       ctx.strokeRect(x - 5, y - 16, 11, 17);
     }
 
-    // Health bar if damaged
     if (a.hp < a.maxHp) {
       const bw = a.kind === "armor" ? 22 : 10;
       const pct = Math.max(0, a.hp / a.maxHp);
@@ -388,10 +441,11 @@ export class BattleRenderer {
   }
 
   drawEnemyUnit(ctx, e) {
-    const x = Math.round(e.x);
-    const y = Math.round(e.y);
+    const x = Math.round(e.x + (e.recoil || 0));
+    const bob = e.moving && e.type !== "tank" ? (Math.sin(e.anim * 2) > 0 ? -1 : 0) : 0;
+    const y = Math.round(e.y + bob);
     const flash = e.hitFlash > 0;
-    const step = Math.sin(e.anim) > 0 ? 1 : 0;
+    const step = e.moving ? (Math.sin(e.anim) > 0 ? 1 : 0) : 0;
 
     if (e.type === "tank") {
       ctx.fillStyle = flash ? "#fff" : "#4b5563";
@@ -407,7 +461,6 @@ export class BattleRenderer {
       ctx.fillRect(x + 1, y - 4, 2, 4 - step);
       ctx.fillStyle = flash ? "#fff" : (e.type === "mg" ? "#475569" : "#64748b");
       ctx.fillRect(x - 3, y - 10, 6, 6);
-      // Spiked helmet silhouette
       ctx.fillStyle = flash ? "#fff" : "#334155";
       ctx.fillRect(x - 3, y - 14, 6, 4);
       ctx.fillRect(x - 1, y - 16, 2, 2);

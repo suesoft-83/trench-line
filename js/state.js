@@ -1,4 +1,4 @@
-// Game state, economy math, multipliers, prestige, dailies, achievements & persistence
+// Game state, economy math, multipliers, prestige, dailies, achievements & safe persistence
 
 import {
   UNITS, TRENCH_UPGRADES, COMMANDERS, HQ_UPGRADES, DOCTRINE_BRANCHES,
@@ -8,6 +8,31 @@ import {
 import { getLocalDateKey, hashString } from "./utils.js";
 
 export const SAVE_KEY = "trench_line_save_v1";
+export const CURRENT_SCHEMA_VERSION = 2;
+
+// Safe storage wrapper with in-memory fallback (CrazyGames restricted iframe compliance)
+const memoryStore = new Map();
+const safeStorage = {
+  getItem(key) {
+    try {
+      if (typeof localStorage !== "undefined") {
+        const val = localStorage.getItem(key);
+        if (val !== null) return val;
+      }
+    } catch {}
+    return memoryStore.has(key) ? memoryStore.get(key) : null;
+  },
+  setItem(key, val) {
+    memoryStore.set(key, val);
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(key, val);
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+};
 
 export function createInitialState() {
   const units = {};
@@ -25,9 +50,9 @@ export function createInitialState() {
   }
 
   return {
-    version: 1,
-    bonds: 25,
-    totalBondsEarned: 25,
+    version: CURRENT_SCHEMA_VERSION,
+    bonds: 20,
+    totalBondsEarned: 20,
     medals: 0,
     stars: 0,
     crates: 0,
@@ -37,9 +62,14 @@ export function createInitialState() {
     highestSectorThisDoctrine: 1,
     buyQty: 1, // 1, 10, 25, "max"
     muted: false,
-    boost2xUntil: 0, // epoch ms
+    boost2xUntil: 0,
     freeDailyCrateDate: "",
     lastSavedAt: Date.now(),
+
+    onboarding: {
+      boughtFirstUpgrade: false,
+      firedFirstArtillery: false
+    },
 
     units,
     trench,
@@ -58,17 +88,17 @@ export function createInitialState() {
 
     daily: {
       date: "",
-      orders: [] // { id, type, target, progress, claimed, title, desc, reward }
+      orders: []
     },
 
     login: {
       lastClaimDate: "",
-      streakDay: 0, // 0..6 (next day index to claim)
+      streakDay: 0,
       totalClaimed: 0
     },
 
-    achievements: {}, // id -> true
-    bossFirstCleared: {}, // sector -> true
+    achievements: {},
+    bossFirstCleared: {},
 
     stats: {
       totalKills: 0,
@@ -85,7 +115,7 @@ export function createInitialState() {
 
 export function loadState() {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = safeStorage.getItem(SAVE_KEY);
     if (!raw) return createInitialState();
     const parsed = JSON.parse(raw);
     return mergeState(parsed);
@@ -100,6 +130,8 @@ export function mergeState(parsed) {
   const s = {
     ...base,
     ...parsed,
+    version: CURRENT_SCHEMA_VERSION,
+    onboarding: { ...base.onboarding, ...(parsed.onboarding || {}) },
     units: { ...base.units, ...(parsed.units || {}) },
     trench: { ...base.trench, ...(parsed.trench || {}) },
     hq: { ...base.hq, ...(parsed.hq || {}) },
@@ -113,7 +145,16 @@ export function mergeState(parsed) {
     bossFirstCleared: { ...(parsed.bossFirstCleared || {}) },
     stats: { ...base.stats, ...(parsed.stats || {}) }
   };
+  // Migrate v1 saves that already played past start
+  if ((parsed.version || 1) < 2) {
+    if ((s.units.rifleman || 0) > 1 || s.sector > 1) s.onboarding.boughtFirstUpgrade = true;
+    if ((s.stats.abilitiesUsed || 0) > 0) s.onboarding.firedFirstArtillery = true;
+  }
   while (s.roster.length < 4) s.roster.push(null);
+  if (!Number.isFinite(s.bonds) || s.bonds < 0) s.bonds = 0;
+  if (!Number.isFinite(s.medals) || s.medals < 0) s.medals = 0;
+  if (!Number.isFinite(s.stars) || s.stars < 0) s.stars = 0;
+  if (!Number.isFinite(s.sector) || s.sector < 1) s.sector = 1;
   if ((s.units.rifleman || 0) < 1) s.units.rifleman = 1;
   return s;
 }
@@ -121,8 +162,7 @@ export function mergeState(parsed) {
 export function saveState(state) {
   state.lastSavedAt = Date.now();
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
-    return true;
+    return safeStorage.setItem(SAVE_KEY, JSON.stringify(state));
   } catch {
     return false;
   }
@@ -130,12 +170,17 @@ export function saveState(state) {
 
 export function exportSaveString(state) {
   state.lastSavedAt = Date.now();
-  const json = JSON.stringify(state);
-  return btoa(unescape(encodeURIComponent(json)));
+  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
 }
 
 export function importSaveString(str) {
-  const json = decodeURIComponent(escape(atob(str.trim())));
+  const bin = atob(str.trim());
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const json = new TextDecoder().decode(bytes);
   const parsed = JSON.parse(json);
   if (!parsed || typeof parsed !== "object" || typeof parsed.sector !== "number") {
     throw new Error("Invalid save data");
@@ -143,7 +188,6 @@ export function importSaveString(str) {
   return mergeState(parsed);
 }
 
-// Roster slots unlocked: Slot 0 always, Slot 1 at Sector 5 or 1 Armistice, Slot 2 at Sector 15, Slot 3 at Sector 30
 export function getUnlockedRosterSlots(state) {
   let slots = 1;
   if (state.highestSector >= 5 || state.stats.armistices >= 1) slots = 2;
@@ -160,13 +204,11 @@ export function getShardsForNextLevel(level) {
   return Math.floor(2 + level * 1.5);
 }
 
-// Aggregate all active multipliers from HQ, Doctrine, Officers, Trench, Achievements, 2x Boost
 export function computeMultipliers(state) {
   const hq = state.hq;
   const doc = state.doctrine;
   const tr = state.trench;
 
-  // Equipped officer bonuses
   const off = {
     infantryDmg: 0,
     bondGain: 0,
@@ -192,7 +234,6 @@ export function computeMultipliers(state) {
     off[def.stat] = (off[def.stat] || 0) + val;
   }
 
-  // Achievement bonuses
   let achDmg = 0;
   let achBonds = 0;
   let achMedals = 0;
@@ -211,13 +252,13 @@ export function computeMultipliers(state) {
   const whistleMoveBonus = whistleActive ? (0.85 + off.abilityPower * 0.25) : 0;
 
   const allDmg =
-    (1 + (hq.hq_dmg || 0) * 0.25) *
+    (1 + (hq.hq_dmg || 0) * 0.30) *
     (1 + (doc.art_4 || 0) * 0.35) *
     (1 + off.allDmg + off.medalGain * 0.5) *
     (1 + achDmg);
 
   const allHp =
-    (1 + (hq.hq_hp || 0) * 0.25) *
+    (1 + (hq.hq_hp || 0) * 0.30) *
     (1 + (doc.arm_1 || 0) * 0.30) *
     (1 + off.allHp);
 
@@ -235,7 +276,7 @@ export function computeMultipliers(state) {
     (1 + off.spawnSpeed);
 
   const bondGain =
-    (1 + (hq.hq_bonds || 0) * 0.25) *
+    (1 + (hq.hq_bonds || 0) * 0.30) *
     (1 + (doc.inf_5 || 0) * 0.50) *
     (1 + off.bondGain + off.bossSlayer * 0.5) *
     (1 + achBonds) *
@@ -273,22 +314,31 @@ export function computeMultipliers(state) {
   };
 }
 
-// Geometric series cost calculation for buying N levels
+// Hardened geometric series cost calculation (zero NaN/Infinity bugs)
 export function calcBatchCost(baseCost, growth, currentLevel, count, discount = 1) {
-  if (count <= 0) return 0;
+  if (count <= 0 || !Number.isFinite(currentLevel)) return 0;
   const first = baseCost * Math.pow(growth, currentLevel) * discount;
+  if (!Number.isFinite(first)) return Number.MAX_VALUE;
   if (count === 1) return Math.ceil(first);
-  const sum = first * (Math.pow(growth, count) - 1) / (growth - 1);
-  return Math.ceil(sum);
+  const pow = Math.pow(growth, count);
+  if (!Number.isFinite(pow)) return Number.MAX_VALUE;
+  const sum = first * (pow - 1) / (growth - 1);
+  return Number.isFinite(sum) ? Math.ceil(sum) : Number.MAX_VALUE;
 }
 
 export function calcMaxAffordable(baseCost, growth, currentLevel, budget, discount = 1, maxCap = Infinity) {
   const remaining = Math.max(0, maxCap - currentLevel);
-  if (remaining <= 0) return { count: 0, cost: 0 };
+  if (remaining <= 0 || !Number.isFinite(budget) || budget <= 0) return { count: 0, cost: 0 };
   const first = baseCost * Math.pow(growth, currentLevel) * discount;
-  if (budget < Math.ceil(first)) return { count: 0, cost: Math.ceil(first) };
-  const raw = Math.floor(Math.log((budget * (growth - 1)) / first + 1) / Math.log(growth));
-  let count = Math.max(1, Math.min(remaining, raw));
+  if (!Number.isFinite(first) || budget < Math.ceil(first)) {
+    return { count: 0, cost: Number.isFinite(first) ? Math.ceil(first) : Number.MAX_VALUE };
+  }
+  const ratio = (budget * (growth - 1)) / first + 1;
+  if (!Number.isFinite(ratio) || ratio <= 1) {
+    return { count: 1, cost: Math.ceil(first) };
+  }
+  const raw = Math.floor(Math.log(ratio) / Math.log(growth));
+  let count = Math.max(1, Math.min(remaining, raw, 500));
   while (count > 1 && calcBatchCost(baseCost, growth, currentLevel, count, discount) > budget) {
     count--;
   }
@@ -297,11 +347,11 @@ export function calcMaxAffordable(baseCost, growth, currentLevel, budget, discou
 
 export function getUnitStats(unitDef, level, mults, state) {
   if (level <= 0) {
-    return { dmg: unitDef.baseDmg, hp: unitDef.baseHp, dps: unitDef.baseDmg * unitDef.fireRate, spawnTime: unitDef.spawnTime };
+    return { dmg: unitDef.baseDmg, hp: unitDef.baseHp, dps: unitDef.baseDmg * unitDef.fireRate, spawnTime: unitDef.spawnTime, mastery: 1 };
   }
   const mastery = getMasteryMultiplier(level);
-  const linearScale = 1 + (level - 1) * 0.22;
-  const expScale = Math.pow(1.032, level - 1);
+  const linearScale = 1 + (level - 1) * 0.18;
+  const expScale = Math.pow(1.022, level - 1);
   const levelPower = linearScale * expScale * mastery;
 
   let dmgMult = mults.allDmg;
@@ -327,7 +377,7 @@ export function getUnitStats(unitDef, level, mults, state) {
   }
 
   const dmg = unitDef.baseDmg * levelPower * dmgMult;
-  const hp = unitDef.baseHp * (1 + (level - 1) * 0.18) * Math.pow(1.024, level - 1) * Math.sqrt(mastery) * hpMult;
+  const hp = unitDef.baseHp * (1 + (level - 1) * 0.16) * Math.pow(1.018, level - 1) * Math.sqrt(mastery) * hpMult;
   return {
     dmg,
     hp,
@@ -339,41 +389,41 @@ export function getUnitStats(unitDef, level, mults, state) {
   };
 }
 
-// Passive War Bonds / sec (Supply Train + baseline sector income)
 export function getPassiveBondsPerSec(state, mults) {
   const trLv = state.trench.supply_train || 0;
-  const sectorBase = 2.5 * Math.pow(1.33, state.sector - 1);
-  const trainBase = trLv > 0 ? (4 * trLv * Math.pow(1.16, trLv - 1) + sectorBase * 0.35 * trLv) : 0;
-  // Also factor active unit power lightly for offline estimate
-  return (trainBase + sectorBase * 0.15) * mults.bondGain;
+  const sectorBase = 1.8 * Math.pow(1.40, state.sector - 1);
+  const trainBase = trLv > 0 ? (3.5 * trLv * Math.pow(1.16, trLv - 1) + sectorBase * 0.30 * trLv) : 0;
+  return (trainBase + sectorBase * 0.12) * mults.bondGain;
 }
 
+// Re-tuned 30-day progression curve:
+// S1 ~20s, S5 Boss (Iron Pillbox) ~5-7 min on Run 1 -> first Armistice!
+// S15-S30 require multiple Armistices + Commanders; S31-S90 require War Doctrines + deep progression.
 export function getSectorEnemyStats(sector) {
   const { endless, modifier } = getTheaterForSector(sector);
   const isBoss = sector % 5 === 0;
-  const hpScale = Math.pow(1.42, sector - 1);
-  const dmgScale = Math.pow(1.34, sector - 1);
-  const bondScale = Math.pow(1.36, sector - 1);
+  const hpScale = Math.pow(1.58, sector - 1);
+  const dmgScale = Math.pow(1.44, sector - 1);
+  const bondScale = Math.pow(1.44, sector - 1);
 
   const modHp = modifier ? modifier.hpMult : 1;
   const modDmg = modifier ? modifier.dmgMult : 1;
   const modBond = modifier ? modifier.bondMult : 1;
 
-  const bunkerHp = Math.round(135 * hpScale * (isBoss ? 2.8 : 1) * modHp);
-  const troopHp = Math.round(20 * hpScale * modHp);
-  const troopDmg = Math.round(4.5 * dmgScale * modDmg);
-  const killBond = Math.max(2, Math.round(6 * bondScale * modBond));
-  const clearBond = Math.round(42 * bondScale * (isBoss ? 3.2 : 1) * modBond);
+  const bunkerHp = Math.round(220 * hpScale * (isBoss ? 3.5 : 1) * modHp);
+  const troopHp = Math.round(26 * Math.pow(1.55, sector - 1) * modHp);
+  const troopDmg = Math.round(5.5 * dmgScale * modDmg);
+  const killBond = Math.max(2, Math.round(5.5 * bondScale * modBond));
+  const clearBond = Math.round(32 * bondScale * (isBoss ? 3.0 : 1) * modBond);
 
   return { isBoss, endless, modifier, bunkerHp, troopHp, troopDmg, killBond, clearBond };
 }
 
-// Prestige Layer 1: Armistice Command Medals
 export function getPendingMedals(state) {
   if (state.highestSectorThisRun < 5) return 0;
   const mults = computeMultipliers(state);
-  const raw = Math.pow(state.highestSectorThisRun - 4, 1.38) * 3;
-  return Math.max(1, Math.floor(raw * mults.medalGain));
+  const raw = Math.pow(state.highestSectorThisRun - 4, 1.45) * 3;
+  return Math.max(2, Math.floor(raw * mults.medalGain));
 }
 
 export function performArmistice(state, doubleMedals = false) {
@@ -383,7 +433,6 @@ export function performArmistice(state, doubleMedals = false) {
   state.medals += earned;
   state.stats.armistices += 1;
 
-  // Reset run progress
   for (const u of UNITS) state.units[u.id] = u.id === "rifleman" ? 1 : 0;
   for (const t of TRENCH_UPGRADES) state.trench[t.id] = 0;
 
@@ -392,7 +441,7 @@ export function performArmistice(state, doubleMedals = false) {
   state.highestSectorThisRun = startSkip;
 
   const startBondsLv = state.hq.hq_start_bonds || 0;
-  const startBonds = 25 + (startBondsLv > 0 ? Math.round(120 * Math.pow(2.4, startBondsLv - 1)) : 0);
+  const startBonds = 25 + (startBondsLv > 0 ? Math.round(140 * Math.pow(2.5, startBondsLv - 1)) : 0);
   state.bonds = startBonds;
 
   state.abilities.whistleCd = 0;
@@ -405,7 +454,6 @@ export function performArmistice(state, doubleMedals = false) {
   return earned;
 }
 
-// Prestige Layer 2: War Doctrine (unlocks after Sector 30)
 export function isDoctrineUnlocked(state) {
   return state.highestSector >= 31 || state.stats.doctrineResets >= 1;
 }
@@ -430,20 +478,18 @@ export function performDoctrineReset(state) {
   state.sector = 1;
   state.highestSectorThisRun = 1;
   state.highestSectorThisDoctrine = 1;
-  state.bonds = 50;
+  state.bonds = 60;
 
   checkAchievements(state);
   saveState(state);
   return earned;
 }
 
-// Supply Crate Opening
 export function openSupplyCrate(state) {
   if (state.crates <= 0) return null;
   state.crates -= 1;
   state.stats.cratesOpened += 1;
 
-  // Rarity roll: Common 55%, Rare 28%, Epic 12%, Legendary 5%
   const r = Math.random();
   let rarity = "common";
   if (r > 0.95) rarity = "legendary";
@@ -460,7 +506,6 @@ export function openSupplyCrate(state) {
   if (!state.officers[picked.id]) {
     state.officers[picked.id] = { level: 1, shards: 0 };
     isNew = true;
-    // Auto-equip if an unlocked slot is empty
     const slots = getUnlockedRosterSlots(state);
     for (let i = 0; i < slots; i++) {
       if (!state.roster[i]) {
@@ -495,7 +540,6 @@ export function openSupplyCrate(state) {
   };
 }
 
-// Daily Orders & Login Calendar
 export function ensureDailyOrders(state) {
   const today = getLocalDateKey();
   if (state.daily.date === today && state.daily.orders.length === 3) return;
@@ -564,14 +608,14 @@ export function checkAchievements(state) {
 export function computeOfflineEarnings(state) {
   const now = Date.now();
   const elapsedSec = Math.floor((now - (state.lastSavedAt || now)) / 1000);
-  if (elapsedSec < 60) return null; // less than 1 min, skip modal
+  if (elapsedSec < 60) return null;
 
   const mults = computeMultipliers(state);
   const capSec = mults.offlineCapHours * 3600;
   const effectiveSec = Math.min(elapsedSec, capSec);
   const bps = getPassiveBondsPerSec(state, mults);
   const sectorStats = getSectorEnemyStats(state.sector);
-  const combatEstimateBps = (sectorStats.killBond * 0.45) * mults.bondGain;
+  const combatEstimateBps = (sectorStats.killBond * 0.40) * mults.bondGain;
   const totalRate = (bps + combatEstimateBps) * mults.offlineRate;
   const earned = Math.max(10, Math.floor(totalRate * effectiveSec));
 

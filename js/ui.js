@@ -1,4 +1,4 @@
-// DOM UI manager: HUD, Ability Bar, 6 Tabs, Notification Badges, Modals & Toasts
+// DOM UI manager: HUD, Ability Bar, 6 Tabs, In-Place Dynamic Updates, Badges, Modals & Onboarding
 
 import {
   UNITS, TRENCH_UPGRADES, COMMANDERS, HQ_UPGRADES, DOCTRINE_BRANCHES,
@@ -21,7 +21,6 @@ export class UIManager {
     this.engine = engine;
     this.activeTab = "units";
     this.dirtyPanel = true;
-    this.lastPanelRender = 0;
 
     this.cacheEls();
     this.bindStaticEvents();
@@ -44,6 +43,7 @@ export class UIManager {
       theaterName: document.getElementById("theater-name"),
       sectorLabel: document.getElementById("sector-label"),
       sectorHpFill: document.getElementById("sector-hp-fill"),
+      onboardArtPill: document.getElementById("onboard-artillery-pill"),
       bossBanner: document.getElementById("boss-banner"),
       bossName: document.getElementById("boss-name"),
       bossHpText: document.getElementById("boss-hp-text"),
@@ -90,7 +90,6 @@ export class UIManager {
   }
 
   bindStaticEvents() {
-    // Tab switching
     this.el.tabBar.addEventListener("click", (e) => {
       const btn = e.target.closest(".tab-btn");
       if (!btn) return;
@@ -103,7 +102,6 @@ export class UIManager {
       this.renderActivePanel();
     });
 
-    // Mute toggle
     this.el.btnMute.addEventListener("click", () => {
       sound.unlock();
       this.engine.state.muted = !this.engine.state.muted;
@@ -112,19 +110,16 @@ export class UIManager {
       saveState(this.engine.state);
     });
 
-    // Settings
     this.el.btnSettings.addEventListener("click", () => {
       sound.unlock();
       this.openSettingsModal();
     });
 
-    // Modal close
     this.el.modalClose.addEventListener("click", () => this.closeModal());
     this.el.modalBackdrop.addEventListener("click", (e) => {
       if (e.target === this.el.modalBackdrop) this.closeModal();
     });
 
-    // Ability bar
     this.el.abWhistle.addEventListener("click", () => {
       sound.unlock();
       if (this.engine.triggerWhistle()) {
@@ -135,7 +130,6 @@ export class UIManager {
     this.el.abArtillery.addEventListener("click", () => {
       sound.unlock();
       if (this.engine.state.abilities.artilleryCd > 0) {
-        // Offer Instant Artillery via Rewarded Ad
         crazySdk.requestRewardedAd("Instant Artillery Strike!", () => {
           this.engine.triggerArtillery(null, true);
           this.toast("💥 Instant Artillery Barrage inbound!");
@@ -143,7 +137,6 @@ export class UIManager {
         return;
       }
       if (this.engine.artilleryTargeting) {
-        // Second click fires directly at frontline
         this.engine.triggerArtillery(null, false);
         this.el.artilleryHint.classList.add("hidden");
       } else {
@@ -171,7 +164,6 @@ export class UIManager {
       });
     });
 
-    // Delegated clicks inside Tab Content
     this.el.tabContent.addEventListener("click", (e) => {
       sound.unlock();
       const target = e.target.closest("button, .roster-slot");
@@ -184,14 +176,12 @@ export class UIManager {
     const s = this.engine.state;
     const mults = computeMultipliers(s);
 
-    // Buy qty toggle
     if (btn.dataset.qty) {
       s.buyQty = btn.dataset.qty === "max" ? "max" : Number(btn.dataset.qty);
       this.renderActivePanel();
       return;
     }
 
-    // Buy Unit
     if (btn.dataset.buyUnit) {
       const def = UNITS.find(u => u.id === btn.dataset.buyUnit);
       if (!def) return;
@@ -200,6 +190,7 @@ export class UIManager {
       if (count > 0 && s.bonds >= cost) {
         s.bonds -= cost;
         s.units[def.id] = curLv + count;
+        s.onboarding.boughtFirstUpgrade = true;
         trackDailyProgress(s, "upgrades", count);
         sound.playUpgrade();
         if (curLv === 0) {
@@ -212,7 +203,6 @@ export class UIManager {
       return;
     }
 
-    // Buy Trench Upgrade
     if (btn.dataset.buyTrench) {
       const def = TRENCH_UPGRADES.find(t => t.id === btn.dataset.buyTrench);
       if (!def) return;
@@ -229,18 +219,19 @@ export class UIManager {
       return;
     }
 
-    // Open Crate
     if (btn.dataset.action === "open-crate") {
       const res = openSupplyCrate(s);
       if (res) {
         sound.playCrateReveal(res.officer.rarity);
+        if (res.officer.rarity === "epic" || res.officer.rarity === "legendary") {
+          crazySdk.happytime();
+        }
         this.openCrateModal(res);
         this.markDirty();
       }
       return;
     }
 
-    // Free Daily Ad Crate
     if (btn.dataset.action === "ad-daily-crate") {
       const today = getLocalDateKey();
       if (s.freeDailyCrateDate === today) return;
@@ -250,6 +241,9 @@ export class UIManager {
         const res = openSupplyCrate(s);
         if (res) {
           sound.playCrateReveal(res.officer.rarity);
+          if (res.officer.rarity === "epic" || res.officer.rarity === "legendary") {
+            crazySdk.happytime();
+          }
           this.openCrateModal(res);
         }
         this.markDirty();
@@ -257,7 +251,6 @@ export class UIManager {
       return;
     }
 
-    // Equip / Unequip Officer
     if (btn.dataset.equipOfficer) {
       const id = btn.dataset.equipOfficer;
       if (!s.officers[id]) return;
@@ -273,17 +266,13 @@ export class UIManager {
       for (let i = 0; i < unlocked; i++) {
         if (!s.roster[i]) { emptyIdx = i; break; }
       }
-      if (emptyIdx === -1) {
-        // Replace last unlocked slot
-        emptyIdx = unlocked - 1;
-      }
+      if (emptyIdx === -1) emptyIdx = unlocked - 1;
       s.roster[emptyIdx] = id;
       sound.playUpgrade();
       this.markDirty();
       return;
     }
 
-    // Click roster slot to unequip
     if (btn.dataset.rosterSlot !== undefined) {
       const slot = Number(btn.dataset.rosterSlot);
       if (s.roster[slot]) {
@@ -294,7 +283,6 @@ export class UIManager {
       return;
     }
 
-    // Buy HQ Upgrade
     if (btn.dataset.buyHq) {
       const def = HQ_UPGRADES.find(h => h.id === btn.dataset.buyHq);
       if (!def) return;
@@ -310,7 +298,6 @@ export class UIManager {
       return;
     }
 
-    // Armistice Prestige
     if (btn.dataset.action === "armistice" || btn.dataset.action === "armistice-2x") {
       const pending = getPendingMedals(s);
       if (pending <= 0) return;
@@ -319,6 +306,7 @@ export class UIManager {
         const earned = performArmistice(s, isDouble);
         this.engine.resetSector(true);
         sound.playVictory();
+        crazySdk.happytime();
         this.toast(`◈ Armistice signed! +${fmtInt(earned)} Command Medals!`);
         this.markDirty();
       };
@@ -335,7 +323,6 @@ export class UIManager {
       return;
     }
 
-    // War Doctrine Reset
     if (btn.dataset.action === "doctrine-reset") {
       const pending = getPendingDoctrineStars(s);
       if (pending <= 0) return;
@@ -347,6 +334,7 @@ export class UIManager {
           const earned = performDoctrineReset(s);
           this.engine.resetSector(true);
           sound.playVictory();
+          crazySdk.happytime();
           this.toast(`✦ War Doctrine enacted! +${fmtInt(earned)} Doctrine Stars!`);
           this.markDirty();
         }
@@ -354,7 +342,6 @@ export class UIManager {
       return;
     }
 
-    // Buy Doctrine Node
     if (btn.dataset.buyDoc) {
       const id = btn.dataset.buyDoc;
       let node = null;
@@ -374,7 +361,6 @@ export class UIManager {
       return;
     }
 
-    // Claim Daily Login
     if (btn.dataset.action === "claim-login") {
       const entry = claimDailyLogin(s);
       if (entry) {
@@ -385,7 +371,6 @@ export class UIManager {
       return;
     }
 
-    // Claim Daily Order
     if (btn.dataset.claimOrder !== undefined) {
       const idx = Number(btn.dataset.claimOrder);
       const order = s.daily.orders[idx];
@@ -436,7 +421,6 @@ export class UIManager {
       this.el.stars.textContent = fmtInt(s.stars);
     }
 
-    // 2x Boost timer
     const boostRem = Math.max(0, (s.boost2xUntil - Date.now()) / 1000);
     if (boostRem > 0) {
       this.el.boostInd.classList.remove("hidden");
@@ -449,7 +433,6 @@ export class UIManager {
 
     this.el.btnMute.textContent = s.muted ? "🔇" : "🔊";
 
-    // Battlefield overlay
     this.el.theaterName.textContent = endless
       ? `Endless: ${theater.name} (${modifier.name})`
       : theater.name;
@@ -470,9 +453,11 @@ export class UIManager {
       }
     }
 
-    // Abilities HUD
+    // First-60s Artillery onboarding pill (hides once fired or on boss banner)
+    const showArtOnboard = !s.onboarding.firedFirstArtillery && s.abilities.artilleryCd <= 0 && !bunker?.isBoss && !this.engine.artilleryTargeting;
+    this.el.onboardArtPill.classList.toggle("hidden", !showArtOnboard);
+
     const ab = s.abilities;
-    // Whistle
     if (ab.whistleActive > 0) {
       this.el.abWhistle.classList.add("active-buff");
       this.el.abWhistleSub.textContent = `ACTIVE ${Math.ceil(ab.whistleActive)}s`;
@@ -490,7 +475,6 @@ export class UIManager {
       this.el.abWhistleCd.style.width = "0%";
     }
 
-    // Artillery (clickable even on CD for Instant Artillery Ad!)
     this.el.abArtillery.classList.toggle("targeting", this.engine.artilleryTargeting);
     if (ab.artilleryCd > 0) {
       this.el.abArtillerySub.textContent = `${fmtTime(ab.artilleryCd)} • AD`;
@@ -501,7 +485,6 @@ export class UIManager {
       this.el.abArtilleryCd.style.width = "0%";
     }
 
-    // Supply Drop
     if (ab.supplyCd > 0) {
       this.el.abSupplySub.textContent = fmtTime(ab.supplyCd);
       this.el.abSupply.disabled = true;
@@ -512,15 +495,64 @@ export class UIManager {
       this.el.abSupplyCd.style.width = "0%";
     }
 
-    // Notification Badges
     this.updateBadges(mults);
 
-    // Periodic panel refresh (every 400ms or immediately when dirty)
-    const now = performance.now();
-    if (this.dirtyPanel || now - this.lastPanelRender > 420) {
+    // Full rebuild ONLY when dirty; otherwise update buttons/bars in-place (zero dropped taps!)
+    if (this.dirtyPanel) {
       this.dirtyPanel = false;
-      this.lastPanelRender = now;
       this.renderActivePanel();
+    } else {
+      this.updateDynamicPanelState(mults);
+    }
+  }
+
+  updateDynamicPanelState(mults) {
+    const s = this.engine.state;
+    if (this.activeTab === "units") {
+      for (const u of UNITS) {
+        const lv = s.units[u.id] || 0;
+        const btn = this.el.panels.units.querySelector(`[data-buy-unit="${u.id}"]`);
+        if (btn) {
+          const batch = this.getBatch(u.baseCost, u.costGrowth, lv, s.bonds, mults.costDiscount);
+          const canAfford = s.bonds >= batch.cost;
+          btn.disabled = !canAfford;
+          if (u.id === "rifleman") {
+            btn.classList.toggle("pulse-onboard", !s.onboarding.boughtFirstUpgrade && canAfford);
+          }
+          const lbl = btn.querySelector(".buy-label");
+          const cst = btn.querySelector(".buy-cost");
+          if (lbl) lbl.textContent = lv === 0 ? "UNLOCK" : `+${batch.count} LV`;
+          if (cst) cst.textContent = `★ ${fmt(batch.cost)}`;
+        }
+        const spBar = this.el.panels.units.querySelector(`[data-spawn-bar="${u.id}"]`);
+        if (spBar && lv > 0) {
+          const stats = getUnitStats(u, lv, mults, s);
+          const pct = Math.min(100, ((this.engine.spawnTimers[u.id] || 0) / stats.spawnTime) * 100);
+          spBar.style.width = `${pct.toFixed(0)}%`;
+        }
+      }
+    } else if (this.activeTab === "trench") {
+      for (const t of TRENCH_UPGRADES) {
+        const lv = s.trench[t.id] || 0;
+        const btn = this.el.panels.trench.querySelector(`[data-buy-trench="${t.id}"]`);
+        if (btn && lv < t.maxLevel) {
+          const cost = calcBatchCost(t.baseCost, t.costGrowth, lv, 1, mults.costDiscount);
+          btn.disabled = s.bonds < cost;
+        }
+      }
+    } else if (this.activeTab === "orders") {
+      s.daily.orders.forEach((o, idx) => {
+        const btn = this.el.panels.orders.querySelector(`[data-claim-order="${idx}"]`);
+        const bar = this.el.panels.orders.querySelector(`[data-order-bar="${idx}"]`);
+        if (bar) bar.style.width = `${Math.min(100, (o.progress / o.target) * 100).toFixed(0)}%`;
+        if (btn && !o.claimed) {
+          const ready = o.progress >= o.target;
+          btn.disabled = !ready;
+          btn.classList.toggle("gold-btn", ready);
+          const lbl = btn.querySelector(".buy-label");
+          if (lbl) lbl.textContent = ready ? "CLAIM" : "ACTIVE";
+        }
+      });
     }
   }
 
@@ -574,6 +606,7 @@ export class UIManager {
       const prevMilestone = Math.floor(lv / MASTERY_STEP) * MASTERY_STEP;
       const mPct = lv === 0 ? 0 : ((lv - prevMilestone) / MASTERY_STEP) * 100;
       const spawnPct = lv > 0 ? Math.min(100, ((this.engine.spawnTimers[u.id] || 0) / stats.spawnTime) * 100) : 0;
+      const pulseCls = u.id === "rifleman" && !s.onboarding.boughtFirstUpgrade && canAfford ? "pulse-onboard" : "";
 
       html += `
         <div class="card">
@@ -592,7 +625,7 @@ export class UIManager {
                 </div>
               </div>
             </div>
-            <button class="buy-btn" data-buy-unit="${u.id}" ${canAfford ? "" : "disabled"}>
+            <button class="buy-btn ${pulseCls}" data-buy-unit="${u.id}" ${canAfford ? "" : "disabled"}>
               <span class="buy-label">${lv === 0 ? "UNLOCK" : "+" + batch.count + " LV"}</span>
               <span class="buy-cost">★ ${fmt(batch.cost)}</span>
             </button>
@@ -601,7 +634,7 @@ export class UIManager {
             <div class="milestone-row">
               <span>Mastery x${fmtInt(stats.mastery)} → Lv ${nextMilestone}</span>
               <div class="bar-track"><div class="bar-fill gold-fill" style="width:${mPct.toFixed(0)}%"></div></div>
-              <div class="bar-track" style="max-width:56px" title="Next Spawn"><div class="bar-fill green-fill" style="width:${spawnPct.toFixed(0)}%"></div></div>
+              <div class="bar-track" style="max-width:56px" title="Next Spawn"><div class="bar-fill green-fill" data-spawn-bar="${u.id}" style="width:${spawnPct.toFixed(0)}%"></div></div>
             </div>
           ` : ""}
         </div>
@@ -633,7 +666,7 @@ export class UIManager {
                   <span class="unit-lvl">Lv ${lv}/${t.maxLevel}</span>
                 </div>
                 <div class="unit-stats">${t.desc}</div>
-                <div class="unit-stats" style="color:#4ade80">${t.effectText(lv)}</div>
+                <div class="unit-stats" style="color:#4ade80">${t.effectText(lv, mults)}</div>
               </div>
             </div>
             <button class="buy-btn" data-buy-trench="${t.id}" ${canAfford ? "" : "disabled"}>
@@ -655,10 +688,10 @@ export class UIManager {
 
     let html = `
       <div class="card">
-        <div class="card-row">
-          <div>
+        <div class="card-row" style="flex-wrap:wrap">
+          <div style="min-width:140px;flex:1">
             <div class="unit-name">🎁 Supply Crates: <span style="color:var(--gold)">${s.crates}</span></div>
-            <div class="unit-stats">Earned from Boss Bunkers, Daily Orders & Login Calendar</div>
+            <div class="unit-stats">From Boss Bunkers, Daily Orders & Login Calendar</div>
           </div>
           <div style="display:flex;gap:6px">
             <button class="buy-btn gold-btn" data-action="open-crate" ${s.crates > 0 ? "" : "disabled"}>
@@ -713,7 +746,7 @@ export class UIManager {
               <div class="unit-stats" style="font-size:10px">${c.desc(val)}</div>
               ${owned ? `
                 <div class="unit-stats" style="color:var(--brass)">Lv ${owned.level}/10 ${owned.level < 10 ? `(${owned.shards}/${needed} cards)` : "MAX"}</div>
-                <button class="buy-btn ${equipped ? "danger-btn" : ""}" style="min-width:0;padding:4px" data-equip-officer="${c.id}">
+                <button class="buy-btn ${equipped ? "danger-btn" : ""}" style="min-width:0;min-height:36px;padding:4px" data-equip-officer="${c.id}">
                   <span class="buy-label">${equipped ? "UNEQUIP" : "ASSIGN HQ"}</span>
                 </button>
               ` : `<div class="unit-stats">Find in Supply Crates</div>`}
@@ -834,7 +867,7 @@ export class UIManager {
                     <span class="unit-lvl">${lv}/${n.maxLevel}</span>
                   </div>
                   <div class="unit-stats" style="font-size:10px">${n.desc}</div>
-                  <button class="buy-btn star-btn" style="min-width:0;padding:4px" data-buy-doc="${n.id}" ${canBuy ? "" : "disabled"}>
+                  <button class="buy-btn star-btn" style="min-width:0;min-height:36px;padding:4px" data-buy-doc="${n.id}" ${canBuy ? "" : "disabled"}>
                     <span class="buy-label">${maxed ? "MASTERED" : `UNLOCK (${n.cost} ✦)`}</span>
                   </button>
                 </div>
@@ -853,7 +886,6 @@ export class UIManager {
     ensureDailyOrders(s);
     const canClaimLogin = canClaimDailyLogin(s);
     const currentDayIdx = s.login.streakDay % 7;
-
     const doneAch = ACHIEVEMENTS.filter(a => s.achievements[a.id]).length;
 
     let html = `
@@ -896,7 +928,7 @@ export class UIManager {
                 <span class="buy-label">${o.claimed ? "DONE" : ready ? "CLAIM" : "ACTIVE"}</span>
               </button>
             </div>
-            <div class="bar-track"><div class="bar-fill green-fill" style="width:${pct.toFixed(0)}%"></div></div>
+            <div class="bar-track"><div class="bar-fill green-fill" data-order-bar="${idx}" style="width:${pct.toFixed(0)}%"></div></div>
           </div>
         `;
       }).join("")}
@@ -919,7 +951,6 @@ export class UIManager {
     this.el.panels.orders.innerHTML = html;
   }
 
-  // MODALS
   openModal(title, bodyHtml, footerButtons = []) {
     this.el.modalTitle.textContent = title;
     this.el.modalBody.innerHTML = bodyHtml;

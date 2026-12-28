@@ -1,4 +1,6 @@
-// CrazyGames SDK v3 Wrapper with seamless standalone/GitHub Pages preview fallback
+// CrazyGames SDK v3 Wrapper with audio auto-mute & standalone preview fallback
+
+import { sound } from "./audio.js";
 
 class CrazyGamesWrapper {
   constructor() {
@@ -51,14 +53,20 @@ class CrazyGamesWrapper {
     if (this.isLive && this.sdk?.ad?.requestAd) {
       this.adInProgress = true;
       this.gameplayStop();
+      sound.setAdMuted(true);
       this.sdk.ad.requestAd("midgame", {
+        adStarted: () => {
+          sound.setAdMuted(true);
+        },
         adFinished: () => {
           this.adInProgress = false;
+          sound.setAdMuted(false);
           this.gameplayStart();
           onDone?.();
         },
         adError: () => {
           this.adInProgress = false;
+          sound.setAdMuted(false);
           this.gameplayStart();
           onDone?.();
         }
@@ -74,14 +82,20 @@ class CrazyGamesWrapper {
 
     if (this.isLive && this.sdk?.ad?.requestAd) {
       this.gameplayStop();
+      sound.setAdMuted(true);
       this.sdk.ad.requestAd("rewarded", {
+        adStarted: () => {
+          sound.setAdMuted(true);
+        },
         adFinished: () => {
           this.adInProgress = false;
+          sound.setAdMuted(false);
           this.gameplayStart();
           onReward?.();
         },
         adError: () => {
           this.adInProgress = false;
+          sound.setAdMuted(false);
           this.gameplayStart();
           onCancel?.();
         }
@@ -99,6 +113,7 @@ class CrazyGamesWrapper {
       return;
     }
 
+    sound.setAdMuted(true);
     labelEl.textContent = label || "Receiving Supply Transmission...";
     fillEl.style.width = "0%";
     overlay.classList.remove("hidden");
@@ -113,6 +128,7 @@ class CrazyGamesWrapper {
         requestAnimationFrame(step);
       } else {
         overlay.classList.add("hidden");
+        sound.setAdMuted(false);
         this.adInProgress = false;
         onReward?.();
       }
