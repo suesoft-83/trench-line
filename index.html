@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>TRENCH LINE: No Man's Land</title>
+  <meta name="description" content="Incremental WW1 trench warfare strategy game. Push across 6 theaters, upgrade 8 unit tiers, collect Commanders, and master Armistice & War Doctrines." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- TOP HUD -->
+    <header id="top-hud">
+      <div class="hud-left">
+        <div class="brand-title">TRENCH LINE</div>
+        <div id="theater-sector-badge" class="sector-badge">T1 • S1</div>
+      </div>
+      <div class="hud-currencies">
+        <div class="currency-pill bonds" title="War Bonds">
+          <span class="cur-icon">★</span>
+          <div class="cur-vals">
+            <span id="hud-bonds" class="cur-main">0</span>
+            <span id="hud-bps" class="cur-sub">+0/s</span>
+          </div>
+        </div>
+        <div class="currency-pill medals" title="Command Medals (Armistice)">
+          <span class="cur-icon">◈</span>
+          <span id="hud-medals" class="cur-main">0</span>
+        </div>
+        <div id="hud-stars-pill" class="currency-pill stars hidden" title="Doctrine Stars">
+          <span class="cur-icon">✦</span>
+          <span id="hud-stars" class="cur-main">0</span>
+        </div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-boost-indicator" class="icon-btn boost-pill hidden" title="2x War Bonds Active">2x <span id="boost-timer">00:00</span></button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="btn-settings" class="icon-btn" title="Settings & Save" aria-label="Settings">⚙</button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT WRAPPER -->
+    <main id="main-layout">
+      <!-- LEFT / TOP: BATTLEFIELD + ABILITIES -->
+      <section id="battlefield-pane">
+        <div id="canvas-wrap">
+          <canvas id="battle-canvas" width="480" height="220"></canvas>
+          <div id="battle-overlay-top">
+            <div id="theater-name">Western Front Mud</div>
+            <div id="sector-progress-wrap">
+              <div id="sector-label">Sector 1 / 90</div>
+              <div class="bar-track sector-bar">
+                <div id="sector-hp-fill" class="bar-fill enemy-fill" style="width:100%"></div>
+              </div>
+            </div>
+          </div>
+          <div id="boss-banner" class="hidden">
+            <span class="boss-skull">☠</span>
+            <span id="boss-name">IRON PILLBOX</span>
+            <span id="boss-hp-text"></span>
+          </div>
+          <div id="artillery-hint" class="hidden">🎯 TAP BATTLEFIELD TO SHELL</div>
+          <div id="toast-container"></div>
+        </div>
+
+        <!-- ACTIVE TACTICAL ABILITIES BAR -->
+        <div id="ability-bar">
+          <button id="ab-whistle" class="ability-btn" data-ability="whistle">
+            <span class="ab-icon">📯</span>
+            <span class="ab-info">
+              <span class="ab-name">Whistle</span>
+              <span class="ab-sub" id="ab-whistle-sub">READY</span>
+            </span>
+            <span class="ab-cd-fill" id="ab-whistle-cd"></span>
+          </button>
+          <button id="ab-artillery" class="ability-btn" data-ability="artillery">
+            <span class="ab-icon">💥</span>
+            <span class="ab-info">
+              <span class="ab-name">Artillery</span>
+              <span class="ab-sub" id="ab-artillery-sub">READY</span>
+            </span>
+            <span class="ab-cd-fill" id="ab-artillery-cd"></span>
+          </button>
+          <button id="ab-supply" class="ability-btn" data-ability="supply">
+            <span class="ab-icon">🪂</span>
+            <span class="ab-info">
+              <span class="ab-name">Supply</span>
+              <span class="ab-sub" id="ab-supply-sub">READY</span>
+            </span>
+            <span class="ab-cd-fill" id="ab-supply-cd"></span>
+          </button>
+          <button id="ab-ad-boost" class="ability-btn ad-btn" title="Watch rewarded ad for 2x War Bonds for 10 minutes">
+            <span class="ab-icon">📺</span>
+            <span class="ab-info">
+              <span class="ab-name">2x Bonds</span>
+              <span class="ab-sub" id="ab-ad-boost-sub">10m AD</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      <!-- RIGHT / BOTTOM: COMMAND DECK -->
+      <section id="command-deck">
+        <nav id="tab-bar" role="tablist">
+          <button class="tab-btn active" data-tab="units" role="tab">Units<span class="badge hidden" id="badge-units"></span></button>
+          <button class="tab-btn" data-tab="trench" role="tab">Trench<span class="badge hidden" id="badge-trench"></span></button>
+          <button class="tab-btn" data-tab="officers" role="tab">Officers<span class="badge hidden" id="badge-officers"></span></button>
+          <button class="tab-btn" data-tab="hq" role="tab">HQ<span class="badge hidden" id="badge-hq"></span></button>
+          <button class="tab-btn" data-tab="doctrine" role="tab">Doctrine<span class="badge hidden" id="badge-doctrine"></span></button>
+          <button class="tab-btn" data-tab="orders" role="tab">Orders<span class="badge hidden" id="badge-orders"></span></button>
+        </nav>
+
+        <div id="tab-content">
+          <div id="panel-units" class="tab-panel active"></div>
+          <div id="panel-trench" class="tab-panel"></div>
+          <div id="panel-officers" class="tab-panel"></div>
+          <div id="panel-hq" class="tab-panel"></div>
+          <div id="panel-doctrine" class="tab-panel"></div>
+          <div id="panel-orders" class="tab-panel"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL BACKDROP -->
+  <div id="modal-backdrop" class="hidden" role="dialog" aria-modal="true">
+    <div id="modal-box">
+      <div id="modal-header">
+        <h2 id="modal-title">Notice</h2>
+        <button id="modal-close" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="modal-body"></div>
+      <div id="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- AD PREVIEW OVERLAY (STANDALONE FALLBACK) -->
+  <div id="ad-preview-overlay" class="hidden">
+    <div class="ad-preview-card">
+      <div class="ad-preview-tag">RADIO SIGNAL BOOST (AD PREVIEW)</div>
+      <div id="ad-preview-label" class="ad-preview-title">Receiving Supply Transmission...</div>
+      <div class="bar-track ad-bar"><div id="ad-preview-fill" class="bar-fill gold-fill" style="width:0%"></div></div>
+      <div class="ad-preview-note">Live CrazyGames SDK rewarded ad runs here on Full Launch</div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+// Procedural Web Audio API sound effects (zero external assets)
+
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.lastPlayed = {};
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        this.ctx = new AC();
+      }
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  setMuted(m) {
+    this.muted = !!m;
+  }
+
+  canPlay(key, minGapMs = 60) {
+    if (this.muted || !this.ctx || this.ctx.state !== "running") return false;
+    const now = performance.now();
+    if (this.lastPlayed[key] && now - this.lastPlayed[key] < minGapMs) return false;
+    this.lastPlayed[key] = now;
+    return true;
+  }
+
+  noiseBurst(duration, filterFreq, gainVal, filterType = "bandpass") {
+    const ctx = this.ctx;
+    const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.value = filterFreq;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  }
+
+  tone(freqStart, freqEnd, duration, type = "square", gainVal = 0.08) {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    const t = ctx.currentTime;
+    osc.frequency.setValueAtTime(freqStart, t);
+    if (freqEnd !== freqStart) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), t + duration);
+    }
+    gain.gain.setValueAtTime(gainVal, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + duration);
+  }
+
+  playShot() {
+    if (!this.canPlay("shot", 75)) return;
+    this.noiseBurst(0.055, 1600 + Math.random() * 600, 0.06, "bandpass");
+  }
+
+  playMachineGun() {
+    if (!this.canPlay("mg", 55)) return;
+    this.noiseBurst(0.04, 2100, 0.045, "bandpass");
+  }
+
+  playExplosion(big = false) {
+    if (!this.canPlay(big ? "bigboom" : "boom", big ? 110 : 85)) return;
+    this.noiseBurst(big ? 0.36 : 0.2, big ? 260 : 420, big ? 0.18 : 0.1, "lowpass");
+    this.tone(big ? 110 : 150, 32, big ? 0.32 : 0.16, "sawtooth", big ? 0.11 : 0.06);
+  }
+
+  playArtilleryWhistle() {
+    if (!this.canPlay("artw", 250)) return;
+    this.tone(1300, 380, 0.42, "sine", 0.06);
+  }
+
+  playWhistle() {
+    if (!this.canPlay("whistle", 300)) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(2450, t);
+    lfo.frequency.setValueAtTime(26, t);
+    lfoGain.gain.setValueAtTime(140, t);
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    lfo.start(t);
+    osc.stop(t + 0.55);
+    lfo.stop(t + 0.55);
+  }
+
+  playBond() {
+    if (!this.canPlay("bond", 120)) return;
+    this.tone(880, 1320, 0.07, "triangle", 0.045);
+  }
+
+  playUpgrade() {
+    if (!this.canPlay("upg", 50)) return;
+    this.tone(520, 780, 0.08, "triangle", 0.07);
+  }
+
+  playCrateReveal(rarity = "common") {
+    if (!this.canPlay("crate", 200)) return;
+    const notes = rarity === "legendary"
+      ? [523, 659, 784, 1046]
+      : rarity === "epic"
+      ? [440, 554, 659, 880]
+      : [392, 523, 659];
+    notes.forEach((n, idx) => {
+      setTimeout(() => {
+        if (!this.muted && this.ctx && this.ctx.state === "running") {
+          this.tone(n, n * 1.01, 0.18, "triangle", 0.08);
+        }
+      }, idx * 85);
+    });
+  }
+
+  playVictory() {
+    if (!this.canPlay("win", 300)) return;
+    [392, 523, 659].forEach((n, i) => {
+      setTimeout(() => {
+        if (!this.muted && this.ctx && this.ctx.state === "running") {
+          this.tone(n, n, 0.14, "square", 0.05);
+        }
+      }, i * 80);
+    });
+  }
+}
+
+export const sound = new SoundEngine();
