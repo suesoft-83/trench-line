@@ -647,10 +647,21 @@ export class UIManager {
     const s = this.engine.state;
     const canBuyUnit = UNITS.some(u => s.bonds >= calcBatchCost(u.baseCost, u.costGrowth, s.units[u.id] || 0, 1, mults.costDiscount));
     const canBuyTrench = TRENCH_UPGRADES.some(t => (s.trench[t.id] || 0) < t.maxLevel && s.bonds >= calcBatchCost(t.baseCost, t.costGrowth, s.trench[t.id] || 0, 1, mults.costDiscount));
-    const hasOfficerAction = s.crates > 0 || s.freeDailyCrateDate !== getLocalDateKey();
+    const unlockedSlots = getUnlockedRosterSlots(s);
+    const ownedIds = Object.keys(s.officers || {});
+    const hasEmptySlot = s.roster.slice(0, unlockedSlots).some(id => !id);
+    const hasUnequippedOfficer = ownedIds.some(id => !s.roster.includes(id));
+    const hasOfficerAction = s.crates > 0 || s.freeDailyCrateDate !== getLocalDateKey() || (hasEmptySlot && hasUnequippedOfficer);
     const hasHqAction = getPendingMedals(s) > 0 || HQ_UPGRADES.some(h => (s.hq[h.id] || 0) < h.maxLevel && s.medals >= calcBatchCost(h.baseCost, h.costGrowth, s.hq[h.id] || 0, 1, 1));
     const hasDocAction = isDoctrineUnlocked(s) && (getPendingDoctrineStars(s) > 0 || DOCTRINE_BRANCHES.some(b => b.nodes.some(n => (s.doctrine[n.id] || 0) < n.maxLevel && s.stars >= n.cost)));
-    ensureDailyOrders(s);
+    const todayKey = getLocalDateKey();
+    const rolledOver = ensureDailyOrders(s);
+    if (rolledOver || (this._lastDateKey && this._lastDateKey !== todayKey)) {
+      this._lastDateKey = todayKey;
+      this.markDirty();
+    } else if (!this._lastDateKey) {
+      this._lastDateKey = todayKey;
+    }
     const hasOrderAction = canClaimDailyLogin(s) || s.daily.orders.some(o => !o.claimed && o.progress >= o.target);
 
     this.el.badges.units.classList.toggle("hidden", !canBuyUnit);
@@ -685,9 +696,16 @@ export class UIManager {
       </div>
     `;
 
+    let totalArmyDps = 0;
+    for (const u of UNITS) {
+      const lv = s.units[u.id] || 0;
+      if (lv > 0) totalArmyDps += getUnitStats(u, lv, mults, s).dps;
+    }
+
     for (const u of UNITS) {
       const lv = s.units[u.id] || 0;
       const stats = getUnitStats(u, Math.max(1, lv), mults, s);
+      const dpsShare = lv > 0 && totalArmyDps > 0 ? Math.max(1, Math.round((stats.dps / totalArmyDps) * 100)) : 0;
       const batch = this.getBatch(u.baseCost, u.costGrowth, lv, s.bonds, mults.costDiscount);
       const canAfford = s.bonds >= batch.cost;
       const nextMilestone = (Math.floor(lv / MASTERY_STEP) + 1) * MASTERY_STEP;
@@ -708,7 +726,7 @@ export class UIManager {
                 </div>
                 <div class="unit-stats">
                   ${lv > 0
-                    ? `DPS ${fmt(stats.dps)} • HP ${fmt(stats.hp)} • ${stats.spawnTime.toFixed(1)}s`
+                    ? `DPS ${fmt(stats.dps)} (${dpsShare}%) • HP ${fmt(stats.hp)} • ${stats.spawnTime.toFixed(1)}s`
                     : `${u.role}`}
                 </div>
               </div>
@@ -1081,6 +1099,7 @@ export class UIManager {
         <div class="crate-reveal-name">${o.name}</div>
         <div class="unit-stats">${o.title}</div>
         <div style="margin-top:8px;color:var(--gold);font-weight:800">${statusText}</div>
+        ${res.autoEquippedSlot ? `<div style="margin-top:4px;color:#60a5fa;font-size:11px;font-weight:800">★ Auto-assigned to HQ Slot #${res.autoEquippedSlot}!</div>` : ""}
         <div style="margin-top:4px;color:#4ade80;font-size:12px">${o.desc(getOfficerValue(o, res.entry.level))}</div>
       </div>
     `, [
@@ -1090,6 +1109,10 @@ export class UIManager {
 
   openOfflineModal(info) {
     const s = this.engine.state;
+    // Stamp immediately so refreshing before/after clicking Collect can never double-claim
+    s.lastSavedAt = Date.now();
+    saveState(s);
+    let claimed = false;
     this.openModal("Welcome Back, Commander!", `
       <div>Your trenches held the line while you were away for <strong>${fmtTime(info.elapsedSec)}</strong>${info.capped ? ` (capped at ${info.capHours}h)` : ""}.</div>
       <div class="crate-reveal-hero">
@@ -1101,6 +1124,8 @@ export class UIManager {
         label: `Collect ★ ${fmt(info.earned)}`,
         cls: "",
         onClick: () => {
+          if (claimed) return;
+          claimed = true;
           s.bonds += info.earned;
           s.totalBondsEarned += info.earned;
           sound.playBond();
@@ -1113,6 +1138,8 @@ export class UIManager {
         label: `📺 2x Collect (★ ${fmt(info.earned * 2)})`,
         cls: "gold-btn",
         onClick: () => {
+          if (claimed) return;
+          claimed = true;
           this.closeModal();
           crazySdk.requestRewardedAd("Double Offline War Bonds!", () => {
             s.bonds += info.earned * 2;

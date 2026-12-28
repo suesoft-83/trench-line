@@ -3,6 +3,7 @@
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.masterBus = null;
     this.muted = false;
     this.adMuted = false;
     this.hiddenMuted = false;
@@ -18,7 +19,24 @@ class SoundEngine {
   unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.ctx = new AC();
+      if (AC) {
+        this.ctx = new AC();
+        if (typeof this.ctx.createDynamicsCompressor === "function") {
+          const comp = this.ctx.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 12;
+          comp.ratio.value = 8;
+          comp.attack.value = 0.003;
+          comp.release.value = 0.14;
+          const masterGain = this.ctx.createGain();
+          masterGain.gain.value = 0.85;
+          comp.connect(masterGain);
+          masterGain.connect(this.ctx.destination);
+          this.masterBus = comp;
+        } else {
+          this.masterBus = this.ctx.destination;
+        }
+      }
     }
     this.syncContextState();
   }
@@ -82,7 +100,7 @@ class SoundEngine {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterBus || ctx.destination);
     src.start();
   }
 
@@ -99,7 +117,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(gainVal, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterBus || ctx.destination);
     osc.start(t);
     osc.stop(t + duration);
   }
@@ -159,7 +177,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(0.085, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
     osc.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(this.masterBus || ctx.destination);
     osc.start(t);
     lfo.start(t);
     osc.stop(t + 0.55);

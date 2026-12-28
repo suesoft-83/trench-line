@@ -502,6 +502,7 @@ export function openSupplyCrate(state) {
   let isNew = false;
   let leveledUp = false;
   let overflowMedals = 0;
+  let autoEquippedSlot = 0;
 
   if (!state.officers[picked.id]) {
     state.officers[picked.id] = { level: 1, shards: 0 };
@@ -510,6 +511,7 @@ export function openSupplyCrate(state) {
     for (let i = 0; i < slots; i++) {
       if (!state.roster[i]) {
         state.roster[i] = picked.id;
+        autoEquippedSlot = i + 1;
         break;
       }
     }
@@ -536,13 +538,14 @@ export function openSupplyCrate(state) {
     entry: state.officers[picked.id],
     isNew,
     leveledUp,
-    overflowMedals
+    overflowMedals,
+    autoEquippedSlot
   };
 }
 
 export function ensureDailyOrders(state) {
   const today = getLocalDateKey();
-  if (state.daily.date === today && state.daily.orders.length === 3) return;
+  if (state.daily.date === today && state.daily.orders.length === 3) return false;
 
   const seed = hashString("trench_" + today);
   const pool = [...DAILY_ORDER_TEMPLATES];
@@ -564,6 +567,7 @@ export function ensureDailyOrders(state) {
     });
   }
   state.daily = { date: today, orders: chosen };
+  return true;
 }
 
 export function trackDailyProgress(state, type, amount = 1) {
@@ -607,8 +611,12 @@ export function checkAchievements(state) {
 
 export function computeOfflineEarnings(state) {
   const now = Date.now();
-  const elapsedSec = Math.floor((now - (state.lastSavedAt || now)) / 1000);
-  if (elapsedSec < 60) return null;
+  if (!Number.isFinite(state.lastSavedAt) || state.lastSavedAt > now) {
+    state.lastSavedAt = now;
+    return null;
+  }
+  const elapsedSec = Math.floor((now - state.lastSavedAt) / 1000);
+  if (!Number.isFinite(elapsedSec) || elapsedSec < 60) return null;
 
   const mults = computeMultipliers(state);
   const capSec = mults.offlineCapHours * 3600;

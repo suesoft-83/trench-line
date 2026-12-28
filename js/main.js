@@ -115,7 +115,7 @@ async function boot() {
   crazySdk.gameplayStart();
 
   // Auto-save every 5s + handle background-tab return Offline Earnings cleanly
-  setInterval(() => saveState(engine.state), 5000);
+  setInterval(() => { if (!document.hidden) saveState(engine.state); }, 5000);
   window.addEventListener("beforeunload", () => saveState(engine.state));
 
   let hiddenAt = 0;
