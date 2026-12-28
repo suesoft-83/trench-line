@@ -109,6 +109,7 @@ export function createInitialState() {
       doctrineResets: 0,
       cratesOpened: 0,
       abilitiesUsed: 0,
+      artilleryShells: 0,
       playTimeSec: 0
     }
   };
@@ -273,6 +274,7 @@ export function sanitizeState(s) {
     doctrineResets: clampInt(s.stats?.doctrineResets, 0, 1e7, 0),
     cratesOpened: clampInt(s.stats?.cratesOpened, 0, 1e9, 0),
     abilitiesUsed: clampInt(s.stats?.abilitiesUsed, 0, 1e9, 0),
+    artilleryShells: clampInt(s.stats?.artilleryShells, 0, 1e9, 0),
     playTimeSec: clampNum(s.stats?.playTimeSec, 0, 1e11, 0)
   };
   return s;

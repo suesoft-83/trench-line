@@ -211,6 +211,28 @@ export class BattleRenderer {
       ctx.globalAlpha = 1;
     }
 
+    // Breakthrough Overdrive Edge Glow + Bottom Gauge
+    const btOn = engine.breakthroughTimer > 0;
+    const btPct = btOn ? (engine.breakthroughTimer / 8.0) : (engine.breakthroughCharge / 100);
+    if (btOn) {
+      const pulse = 0.28 + Math.sin(t * 14) * 0.14;
+      ctx.strokeStyle = `rgba(250, 204, 21, ${pulse})`;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, FIELD_W - 4, FIELD_H - 4);
+    }
+    ctx.fillStyle = "rgba(10, 13, 9, 0.72)";
+    ctx.fillRect(0, FIELD_H - 6, FIELD_W, 6);
+    if (btPct > 0) {
+      ctx.fillStyle = btOn ? "#fde047" : "#d97706";
+      ctx.fillRect(0, FIELD_H - 5, Math.round(FIELD_W * Math.min(1, btPct)), 4);
+    }
+    if (btOn) {
+      ctx.font = "bold 8px monospace";
+      ctx.fillStyle = "#fde047";
+      ctx.textAlign = "right";
+      ctx.fillText(`⚡ BREAKTHROUGH ${engine.breakthroughTimer.toFixed(1)}s`, FIELD_W - 6, FIELD_H - 9);
+    }
+
     ctx.restore();
   }
 
@@ -529,6 +551,12 @@ export class BattleRenderer {
       ctx.fillRect(x - 6, y + 3, 13, 2);
       ctx.fillStyle = "#fde047";
       ctx.fillRect(x + 11, y - 4 + (Math.floor(t * 36) % 2), 2, 8);
+      if (a.isAce) {
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 8px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("★", x, y - 11);
+      }
       return;
     }
 

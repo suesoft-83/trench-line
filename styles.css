@@ -1129,3 +1129,79 @@ button, canvas {
     padding: 7px 8px;
   }
 }
+
+/* INTERACTIVE THEATER MAP BADGE + CAMPAIGN WAR MAP + WAR RECORD DOSSIER */
+#theater-name {
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+#theater-name:hover {
+  border-color: var(--gold);
+  background: rgba(30, 38, 25, 0.92);
+}
+
+.campaign-map-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.map-card {
+  background: #161b13;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.map-card-active {
+  border-color: var(--gold);
+  background: #21291b;
+}
+.map-card-locked {
+  opacity: 0.62;
+}
+.map-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.map-badge {
+  font-size: 9px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 3px;
+  letter-spacing: 0.4px;
+}
+.map-done { background: rgba(74, 222, 128, 0.16); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.4); }
+.map-active { background: rgba(250, 204, 21, 0.18); color: #fde047; border: 1px solid rgba(250, 204, 21, 0.5); }
+.map-locked { background: rgba(148, 163, 184, 0.12); color: var(--text-muted); border: 1px solid var(--border); }
+
+.dossier-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.dossier-cell {
+  background: #151a12;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 5px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.dossier-cell span {
+  font-size: 9px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+.dossier-cell strong {
+  font-size: 12px;
+  color: var(--text-main);
+}

@@ -1,7 +1,7 @@
 // DOM UI manager: HUD, Ability Bar, 6 Tabs, In-Place Dynamic Updates, Badges, Modals & Onboarding
 
 import {
-  UNITS, TRENCH_UPGRADES, COMMANDERS, HQ_UPGRADES, DOCTRINE_BRANCHES,
+  THEATERS, UNITS, TRENCH_UPGRADES, COMMANDERS, HQ_UPGRADES, DOCTRINE_BRANCHES,
   LOGIN_CALENDAR, ACHIEVEMENTS, MASTERY_STEP, getTheaterForSector
 } from "./data.js";
 import {
@@ -115,6 +115,8 @@ export class UIManager {
       saveState(this.engine.state);
     });
 
+    this.el.theaterName.title = "Open 6-Theater Campaign War Map";
+    this.el.theaterName.addEventListener("click", () => this.openCampaignMapModal());
     this.el.btnSettings.addEventListener("click", () => {
       sound.unlock();
       this.openSettingsModal();
@@ -497,9 +499,9 @@ export class UIManager {
       const eq = s.roster.filter(Boolean).map(id => COMMANDERS.find(c => c.id === id)?.icon || "").join(" ");
       this.el.intelOfficers.textContent = eq || "None";
     }
-    this.el.theaterName.textContent = endless
+    this.el.theaterName.textContent = "🗺 " + (endless
       ? `Endless: ${theater.name} (${modifier.name})`
-      : theater.name;
+      : theater.name);
     if (this.el.nextGoalPill) {
       const pendingM = getPendingMedals(s);
       if (s.sector < 5) {
@@ -1154,13 +1156,61 @@ export class UIManager {
     ]);
   }
 
+  openCampaignMapModal() {
+    const s = this.engine.state;
+    const cards = THEATERS.map((th, idx) => {
+      const startSec = idx * 15 + 1;
+      const endSec = (idx + 1) * 15;
+      const liberated = s.highestSector > endSec || !!s.theatersCleared?.[endSec];
+      const active = s.sector >= startSec && s.sector <= endSec;
+      const statusBadge = liberated
+        ? '<span class="map-badge map-done">LIBERATED ✓</span>'
+        : active
+        ? `<span class="map-badge map-active">ACTIVE FRONT (S${s.sector})</span>`
+        : `<span class="map-badge map-locked">LOCKED • ${Math.max(0, startSec - s.highestSector)} SECTORS AWAY</span>`;
+      return `
+        <div class="map-card ${active ? "map-card-active" : liberated ? "map-card-done" : "map-card-locked"}" style="border-left:4px solid ${th.palette.groundTop}">
+          <div class="map-card-top">
+            <div><strong>T${idx + 1}: ${th.name}</strong> <span class="unit-stats">(S${startSec}–S${endSec})</span></div>
+            ${statusBadge}
+          </div>
+          <div class="unit-stats">Hazard: ${th.hazard} • Boss: <strong>${th.bossName}</strong></div>
+        </div>
+      `;
+    }).join("");
+
+    const endlessUnlocked = s.highestSector > 90;
+    const endlessCard = `
+      <div class="map-card ${s.sector > 90 ? "map-card-active" : endlessUnlocked ? "map-card-done" : "map-card-locked"}" style="border-left:4px solid #a855f7">
+        <div class="map-card-top">
+          <div><strong>∞ Endless Front</strong> <span class="unit-stats">(Sector 91+)</span></div>
+          ${s.sector > 90 ? `<span class="map-badge map-active">ACTIVE (S${s.sector})</span>` : endlessUnlocked ? '<span class="map-badge map-done">UNLOCKED ✓</span>' : `<span class="map-badge map-locked">CLEAR S90 TO UNLOCK</span>`}
+        </div>
+        <div class="unit-stats">Rotating modifiers every 15 sectors • Infinite Prestige & Leaderboard push</div>
+      </div>
+    `;
+
+    this.openModal("🗺 6-Theater Campaign War Map", `
+      <div class="campaign-map-list">${cards}${endlessCard}</div>
+    `, [
+      { label: "Back to Frontline", cls: "gold-btn", onClick: () => this.closeModal() }
+    ]);
+  }
+
   openSettingsModal() {
     const s = this.engine.state;
     const exported = exportSaveString(s);
-    this.openModal("Command Settings & Save", `
-      <div class="unit-stats">
-        Highest Sector: <strong>${s.highestSector}</strong> • Total Kills: <strong>${fmtInt(s.stats.totalKills)}</strong> • Bosses: <strong>${s.stats.bossesKilled}</strong><br/>
-        Armistices: <strong>${s.stats.armistices}</strong> • Doctrines: <strong>${s.stats.doctrineResets}</strong> • Playtime: <strong>${fmtTime(s.stats.playTimeSec)}</strong>
+    this.openModal("Command Settings & War Record", `
+      <div class="dossier-grid">
+        <div class="dossier-cell"><span>Playtime</span><strong>${fmtTime(s.stats.playTimeSec)}</strong></div>
+        <div class="dossier-cell"><span>Highest Sector</span><strong>S${s.highestSector}</strong></div>
+        <div class="dossier-cell"><span>Enemies Defeated</span><strong>${fmtInt(s.stats.totalKills)}</strong></div>
+        <div class="dossier-cell"><span>Bosses Destroyed</span><strong>${fmtInt(s.stats.bossesKilled)}</strong></div>
+        <div class="dossier-cell"><span>Artillery Shells</span><strong>${fmtInt(s.stats.artilleryShells || 0)}</strong></div>
+        <div class="dossier-cell"><span>Crates Opened</span><strong>${fmtInt(s.stats.cratesOpened)}</strong></div>
+        <div class="dossier-cell"><span>Armistices</span><strong>${fmtInt(s.stats.armistices)}</strong></div>
+        <div class="dossier-cell"><span>War Doctrines</span><strong>${fmtInt(s.stats.doctrineResets)}</strong></div>
+        <div class="dossier-cell"><span>Lifetime Bonds</span><strong>★ ${fmt(s.totalBondsEarned)}</strong></div>
       </div>
       <div>
         <div class="toolbar-label" style="margin-bottom:4px">Export / Import Save String</div>

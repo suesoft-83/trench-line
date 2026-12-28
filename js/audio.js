@@ -216,6 +216,25 @@ class SoundEngine {
     });
   }
 
+  playBreakthroughHorn() {
+    if (!this.canPlay("bthorn", 500)) return;
+    // Warm WW1 brass bugle charge triad routed through master compressor
+    const notes = [
+      { f: 293.66, d: 0.14, t: 0 },
+      { f: 369.99, d: 0.14, t: 100 },
+      { f: 440.0, d: 0.18, t: 200 },
+      { f: 587.33, d: 0.42, t: 310 }
+    ];
+    for (const n of notes) {
+      setTimeout(() => {
+        if (!this.isEffectivelyMuted() && this.ctx && this.ctx.state === "running") {
+          this.tone(n.f, n.f * 1.006, n.d, "sawtooth", 0.055);
+          this.tone(n.f * 0.5, n.f * 0.503, n.d, "triangle", 0.05);
+        }
+      }, n.t);
+    }
+  }
+
   playVictory() {
     if (!this.canPlay("win", 300)) return;
     [392, 523, 659].forEach((n, i) => {

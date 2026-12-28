@@ -53,6 +53,9 @@ export class CombatEngine {
     this.bossSpecialCd = 6.5;
     this.pillboxFlash = 0;
     this.hospitalPulse = 0;
+    this.breakthroughCharge = 0;
+    this.breakthroughTimer = 0;
+    this.allySpawnCounter = 0;
     this.resetSector(true);
   }
 
@@ -165,14 +168,22 @@ export class CombatEngine {
     const stats = getUnitStats(unitDef, lv, mults, this.state);
 
     const isAir = unitDef.kind === "air";
+    this.allySpawnCounter += 1;
+    const isAce = this.allySpawnCounter % 10 === 0;
+    const aceMult = isAce ? 2 : 1;
+    if (isAce) {
+      this.addPopup(isAir ? 36 : ALLY_TRENCH_X + 12, isAir ? 38 : GROUND_Y - 26, "★ ACE!", "#fde047", true);
+      this.addParticles(isAir ? 20 : ALLY_TRENCH_X + 10, isAir ? 48 : GROUND_Y - 10, 6, "#fde047", 20, 60, 40, 2);
+    }
     this.allies.push({
       id: unitDef.id,
       kind: unitDef.kind,
+      isAce,
       x: isAir ? -24 : ALLY_TRENCH_X + 6 + offsetX + randRange(-3, 3),
       y: isAir ? 48 + randRange(-8, 8) : GROUND_Y + randRange(-3, 3),
-      hp: stats.hp,
-      maxHp: stats.hp,
-      dmg: stats.dmg,
+      hp: stats.hp * aceMult,
+      maxHp: stats.hp * aceMult,
+      dmg: stats.dmg * aceMult,
       range: unitDef.range,
       speed: stats.speed,
       fireRate: stats.fireRate,
@@ -361,6 +372,7 @@ export class CombatEngine {
     const shellDmg = Math.max(secStats.troopHp * 1.35, topDps * 1.2) * (1 + art1 * 0.4) * mults.abilityPower;
 
     sound.playArtilleryWhistle();
+    this.state.stats.artilleryShells = (this.state.stats.artilleryShells || 0) + shellCount;
     for (let i = 0; i < shellCount; i++) {
       const sx = clamp(cx + randRange(-50, 50), 85, ENEMY_TRENCH_X + 8);
       this.projectiles.push({
@@ -447,13 +459,27 @@ export class CombatEngine {
     }
   }
 
+  addBreakthroughCharge(amount) {
+    if (this.breakthroughTimer > 0) return;
+    this.breakthroughCharge = Math.min(100, this.breakthroughCharge + amount);
+    if (this.breakthroughCharge >= 100) {
+      this.breakthroughCharge = 0;
+      this.breakthroughTimer = 8.0;
+      sound.playBreakthroughHorn();
+      this.addShake(3.2, 0.28);
+      this.showBanner("⚡ BREAKTHROUGH!", "+50% Speed & Fire Rate • +25% Crit • 2x Kill Bonds", "#facc15");
+    }
+  }
+
   onEnemyKilled(enemy, mults) {
-    const reward = Math.max(1, Math.round(enemy.bondValue * mults.bondGain));
+    const btBondMult = this.breakthroughTimer > 0 ? 2 : 1;
+    const reward = Math.max(1, Math.round(enemy.bondValue * mults.bondGain * btBondMult));
     this.state.bonds += reward;
     this.state.totalBondsEarned += reward;
     this.state.stats.totalKills += 1;
     trackDailyProgress(this.state, "kills", 1);
-    this.addPopup(enemy.x, enemy.y - 16, "+" + fmt(reward) + "★", "#facc15", false);
+    this.addBreakthroughCharge(4);
+    this.addPopup(enemy.x, enemy.y - 16, "+" + fmt(reward) + "★", this.breakthroughTimer > 0 ? "#fde047" : "#facc15", this.breakthroughTimer > 0);
     this.addParticles(enemy.x, enemy.y - 8, 5, "#dc2626", 15, 55, 160, 2);
     sound.playBond();
   }
@@ -555,6 +581,7 @@ export class CombatEngine {
     if (this.supportShotCd > 0) this.supportShotCd = Math.max(0, this.supportShotCd - dt);
     if (this.pillboxFlash > 0) this.pillboxFlash = Math.max(0, this.pillboxFlash - dt);
     if (this.hospitalPulse > 0) this.hospitalPulse = Math.max(0, this.hospitalPulse - dt);
+    if (this.breakthroughTimer > 0) this.breakthroughTimer = Math.max(0, this.breakthroughTimer - dt);
 
     // Periodic clickable Gold Bonus Parachute Crate
     this.bonusCrateTimer -= dt;
@@ -736,20 +763,22 @@ export class CombatEngine {
       const distToBunker = this.bunker.x - 16 - a.x;
       const inRange = (target && minDist <= a.range) || distToBunker <= a.range;
 
+      const btActive = this.breakthroughTimer > 0;
+      const btMult = btActive ? 1.5 : 1;
       if (!inRange) {
-        a.x += a.speed * dt;
-        a.anim += dt * 8;
+        a.x += a.speed * btMult * dt;
+        a.anim += dt * 8 * btMult;
         a.moving = true;
       } else {
         a.moving = false;
-        a.fireCd -= dt;
+        a.fireCd -= dt * btMult;
         if (a.fireCd <= 0) {
           a.fireCd = 1 / a.fireRate;
           a.recoil = a.kind === "armor" ? 3.5 : 2;
           const tx = target && minDist <= a.range ? target.x : this.bunker.x - 10;
           const ty = target && minDist <= a.range ? target.y - 6 : this.bunker.y - 12;
           const art3 = a.id === "mortar" ? (this.state.doctrine.art_3 || 0) : 0;
-          const isCrit = Math.random() < (mults.critChance + a.bonusCrit + art3 * 0.25);
+          const isCrit = Math.random() < (mults.critChance + a.bonusCrit + art3 * 0.25 + (btActive ? 0.25 : 0));
           const dmg = a.dmg * (1 + art3 * 0.5);
           const splash = a.splash * (1 + (this.state.doctrine.art_4 || 0) * 0.2);
 
@@ -776,6 +805,7 @@ export class CombatEngine {
             this.projectiles.push({
               side: "ally",
               kind: a.projectile,
+              golden: !!(a.isAce || btActive),
               x: a.x + 6,
               y: a.y - 12,
               vx, vy, gravity: g,
