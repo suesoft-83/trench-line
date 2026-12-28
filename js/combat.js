@@ -435,6 +435,7 @@ export class CombatEngine {
   }
 
   dealDamageToEnemy(enemy, rawDmg, isCrit, mults) {
+    if (!enemy || enemy.dead || enemy.hp <= 0) return;
     const dmg = rawDmg * (isCrit ? mults.critMult : 1);
     enemy.hp -= dmg;
     enemy.hitFlash = 0.12;
@@ -442,6 +443,7 @@ export class CombatEngine {
       this.addPopup(enemy.x, enemy.y - 20, fmt(dmg) + "!", "#fb923c", true);
     }
     if (enemy.hp <= 0) {
+      enemy.dead = true;
       this.onEnemyKilled(enemy, mults);
     }
   }
@@ -843,7 +845,7 @@ export class CombatEngine {
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
-      if (e.hp <= 0) {
+      if (e.dead || e.hp <= 0) {
         this.enemies.splice(i, 1);
         continue;
       }
@@ -857,7 +859,8 @@ export class CombatEngine {
         if (Math.random() < 0.14) {
           this.addParticles(e.x, GROUND_Y - 4, 1, "#fde047", 12, 35, 90, 1.5);
         }
-        if (e.hp <= 0) {
+        if (e.hp <= 0 && !e.dead) {
+          e.dead = true;
           this.onEnemyKilled(e, mults);
           this.enemies.splice(i, 1);
           continue;
@@ -1078,12 +1081,19 @@ export class CombatEngine {
         this.addParticles(bz.x + randRange(-bz.r * 0.6, bz.r * 0.6), GROUND_Y - 2, 1, "#f97316", 8, 25, -35, 2);
       }
       for (const e of this.enemies) {
+        if (e.dead || e.hp <= 0) continue;
         if (Math.abs(e.x - bz.x) <= bz.r) {
           e.hp -= bz.dps * dt;
-          if (e.hp <= 0) this.onEnemyKilled(e, mults);
+          if (e.hp <= 0) {
+            e.dead = true;
+            this.onEnemyKilled(e, mults);
+          }
         }
       }
       if (bz.life <= 0) this.burnZones.splice(i, 1);
+    }
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (this.enemies[i].dead || this.enemies[i].hp <= 0) this.enemies.splice(i, 1);
     }
 
     for (let i = this.parachutes.length - 1; i >= 0; i--) {
