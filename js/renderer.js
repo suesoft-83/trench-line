@@ -84,7 +84,7 @@ export class BattleRenderer {
     // 2. Parallax Hills & Ruins
     this.drawHills(ctx, pal.hillFar, 134, 26, 0.014, 1.3);
     this.drawHills(ctx, pal.hillNear, 154, 19, 0.022, 3.7);
-    this.drawRuins(ctx, pal.hillNear, theater.id);
+    this.drawRuins(ctx, pal.hillNear, theater.id, t);
 
     // 3. Ground & No Man's Land
     ctx.fillStyle = pal.groundTop;
@@ -227,7 +227,20 @@ export class BattleRenderer {
     ctx.fill();
   }
 
-  drawRuins(ctx, color, theaterId) {
+  drawRuins(ctx, color, theaterId, t = 0) {
+    // Drifting smoke plumes rising from distant horizon ruins
+    ctx.fillStyle = "rgba(180, 185, 178, 0.14)";
+    const plumes = [145, 295, 370];
+    for (let p = 0; p < plumes.length; p++) {
+      const baseX = plumes[p];
+      for (let i = 0; i < 4; i++) {
+        const phase = ((t * 0.45 + p * 0.7 + i * 0.25) % 1);
+        const sx = baseX + phase * 18 + Math.sin(t + i) * 2;
+        const sy = 158 - phase * 34;
+        const sz = 4 + phase * 6;
+        ctx.fillRect(Math.round(sx), Math.round(sy), Math.round(sz), Math.round(sz * 0.65));
+      }
+    }
     ctx.fillStyle = color;
     if (theaterId === "desert_sinai") {
       ctx.fillRect(140, 162, 12, 18);
@@ -255,13 +268,29 @@ export class BattleRenderer {
       ctx.closePath();
       ctx.fill();
     }
-    const fy = 26 + ((t * 10) % 80);
-    ctx.fillStyle = "#fef08a";
-    ctx.fillRect(240, Math.round(fy), 3, 3);
-    ctx.fillStyle = "rgba(254, 240, 138, 0.16)";
-    ctx.beginPath();
-    ctx.arc(241, fy + 1, 18, 0, Math.PI * 2);
-    ctx.fill();
+    // Descending illuminating parachute flares casting soft warm light cones over No Man's Land
+    for (let f = 0; f < 2; f++) {
+      const prog = ((t * 0.11 + f * 0.52) % 1);
+      const fx = (f === 0 ? 185 : 315) + Math.sin(t * 1.4 + f * 2) * 8;
+      const fy = 20 + prog * 96;
+      // Soft light cone down to ground
+      const coneGrad = ctx.createLinearGradient(fx, fy, fx, GROUND_Y);
+      coneGrad.addColorStop(0, "rgba(254, 240, 138, 0.24)");
+      coneGrad.addColorStop(1, "rgba(254, 240, 138, 0.02)");
+      ctx.fillStyle = coneGrad;
+      ctx.beginPath();
+      ctx.moveTo(fx - 3, fy + 2);
+      ctx.lineTo(fx - 46, GROUND_Y);
+      ctx.lineTo(fx + 46, GROUND_Y);
+      ctx.lineTo(fx + 3, fy + 2);
+      ctx.closePath();
+      ctx.fill();
+      // Tiny flare chute + glowing ember
+      ctx.fillStyle = "rgba(226, 232, 240, 0.55)";
+      ctx.fillRect(Math.round(fx - 3), Math.round(fy - 7), 7, 3);
+      ctx.fillStyle = "#fef08a";
+      ctx.fillRect(Math.round(fx - 1), Math.round(fy), 3, 3);
+    }
     ctx.restore();
   }
 
@@ -470,6 +499,17 @@ export class BattleRenderer {
     ctx.fillRect(bx - barW / 2, GROUND_Y - h - 25, barW, 5);
     ctx.fillStyle = isBoss ? "#ef4444" : "#f97316";
     ctx.fillRect(bx - barW / 2 + 1, GROUND_Y - h - 24, Math.round((barW - 2) * pct), 3);
+    if (isBoss) {
+      ctx.fillStyle = "rgba(24, 20, 12, 0.85)";
+      ctx.fillRect(bx - 24, GROUND_Y - h - 38, 48, 11);
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx - 24, GROUND_Y - h - 38, 48, 11);
+      ctx.font = "bold 7.5px monospace";
+      ctx.fillStyle = "#fde047";
+      ctx.textAlign = "center";
+      ctx.fillText("🎁 CRATE", bx, GROUND_Y - h - 30);
+    }
   }
 
   drawAllyUnit(ctx, a, t, hasTankShield = false) {

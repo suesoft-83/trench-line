@@ -7,6 +7,7 @@ class SoundEngine {
     this.muted = false;
     this.adMuted = false;
     this.hiddenMuted = false;
+    this.platformMuted = false;
     this.lastPlayed = {};
 
     if (typeof document !== "undefined") {
@@ -42,7 +43,12 @@ class SoundEngine {
   }
 
   isEffectivelyMuted() {
-    return this.muted || this.adMuted || this.hiddenMuted;
+    return this.muted || this.adMuted || this.hiddenMuted || this.platformMuted;
+  }
+
+  setPlatformMuted(m) {
+    this.platformMuted = !!m;
+    this.syncContextState();
   }
 
   syncContextState() {

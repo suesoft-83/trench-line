@@ -1015,3 +1015,54 @@ button, canvas {
 @media (min-width: 900px) {
   .hk { display: inline-block; }
 }
+
+/* SMALL-PHONE SAFETY (360x640 budget Android & 375x667 iPhone SE) */
+.modal {
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+@media (max-width: 380px) {
+  #top-hud {
+    padding: 4px 4px;
+    gap: 3px;
+  }
+  .sector-badge {
+    font-size: 9.5px;
+    padding: 2px 4px;
+  }
+  .currency-pill {
+    padding: 2px 4px;
+    gap: 2px;
+  }
+  .cur-main {
+    font-size: 10.5px;
+  }
+  .cur-sub {
+    font-size: 8.5px;
+  }
+  .icon-btn {
+    padding: 4px 5px;
+    font-size: 11px;
+  }
+  .ability-btn {
+    padding: 4px 3px;
+    gap: 3px;
+  }
+  .ab-name {
+    font-size: 10px;
+  }
+  .ab-sub {
+    font-size: 9px;
+  }
+  .tab-btn {
+    font-size: 9.5px;
+    padding: 8px 2px;
+  }
+}
+
+@media (max-height: 680px) and (max-width: 899px) {
+  #battle-stage {
+    max-height: 28vh;
+  }
+}

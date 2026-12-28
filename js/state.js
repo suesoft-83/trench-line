@@ -99,6 +99,7 @@ export function createInitialState() {
 
     achievements: {},
     bossFirstCleared: {},
+    theatersCleared: {},
 
     stats: {
       totalKills: 0,
@@ -143,6 +144,7 @@ export function mergeState(parsed) {
     login: { ...base.login, ...(parsed.login || {}) },
     achievements: { ...(parsed.achievements || {}) },
     bossFirstCleared: { ...(parsed.bossFirstCleared || {}) },
+    theatersCleared: { ...(parsed.theatersCleared || {}) },
     stats: { ...base.stats, ...(parsed.stats || {}) }
   };
   // Migrate v1 saves that already played past start
@@ -150,12 +152,129 @@ export function mergeState(parsed) {
     if ((s.units.rifleman || 0) > 1 || s.sector > 1) s.onboarding.boughtFirstUpgrade = true;
     if ((s.stats.abilitiesUsed || 0) > 0) s.onboarding.firedFirstArtillery = true;
   }
-  while (s.roster.length < 4) s.roster.push(null);
-  if (!Number.isFinite(s.bonds) || s.bonds < 0) s.bonds = 0;
-  if (!Number.isFinite(s.medals) || s.medals < 0) s.medals = 0;
-  if (!Number.isFinite(s.stars) || s.stars < 0) s.stars = 0;
-  if (!Number.isFinite(s.sector) || s.sector < 1) s.sector = 1;
-  if ((s.units.rifleman || 0) < 1) s.units.rifleman = 1;
+  return sanitizeState(s);
+}
+
+export function sanitizeState(s) {
+  const clampNum = (v, min = 0, max = 1e300, fallback = min) => {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  };
+  const clampInt = (v, min = 0, max = 1e9, fallback = min) => Math.floor(clampNum(v, min, max, fallback));
+
+  s.bonds = clampNum(s.bonds, 0, 1e300, 0);
+  s.totalBondsEarned = clampNum(s.totalBondsEarned, 0, 1e300, 0);
+  s.medals = clampInt(s.medals, 0, 1e12, 0);
+  s.stars = clampInt(s.stars, 0, 1e9, 0);
+  s.crates = clampInt(s.crates, 0, 99999, 0);
+  s.sector = clampInt(s.sector, 1, 9999, 1);
+  s.highestSector = Math.max(s.sector, clampInt(s.highestSector, 1, 9999, 1));
+  s.highestSectorThisRun = Math.max(s.sector, clampInt(s.highestSectorThisRun, 1, 9999, 1));
+  s.highestSectorThisDoctrine = Math.max(s.sector, clampInt(s.highestSectorThisDoctrine, 1, 9999, 1));
+  s.boost2xUntil = clampNum(s.boost2xUntil, 0, Date.now() + 86400000 * 7, 0);
+  s.muted = !!s.muted;
+  if (![1, 10, 25, "max"].includes(s.buyQty)) s.buyQty = 1;
+
+  // Sanitize units map (only known IDs, clamped non-negative ints, rifleman >= 1)
+  const cleanUnits = {};
+  for (const u of UNITS) {
+    cleanUnits[u.id] = clampInt(s.units?.[u.id], 0, 10000, 0);
+  }
+  if (cleanUnits.rifleman < 1) cleanUnits.rifleman = 1;
+  s.units = cleanUnits;
+
+  // Sanitize trench upgrades (known IDs, clamped to maxLevel)
+  const cleanTrench = {};
+  for (const t of TRENCH_UPGRADES) {
+    cleanTrench[t.id] = clampInt(s.trench?.[t.id], 0, t.maxLevel, 0);
+  }
+  s.trench = cleanTrench;
+
+  // Sanitize HQ upgrades
+  const cleanHq = {};
+  for (const h of HQ_UPGRADES) {
+    cleanHq[h.id] = clampInt(s.hq?.[h.id], 0, h.maxLevel, 0);
+  }
+  s.hq = cleanHq;
+
+  // Sanitize Doctrine nodes
+  const cleanDoc = {};
+  for (const b of DOCTRINE_BRANCHES) {
+    for (const n of b.nodes) {
+      cleanDoc[n.id] = clampInt(s.doctrine?.[n.id], 0, n.maxLevel, 0);
+    }
+  }
+  s.doctrine = cleanDoc;
+
+  // Sanitize Officers (only valid Commander IDs, lv 1..10, shards >= 0)
+  const validCommanderIds = new Set(COMMANDERS.map(c => c.id));
+  const cleanOfficers = {};
+  if (s.officers && typeof s.officers === "object") {
+    for (const [id, entry] of Object.entries(s.officers)) {
+      if (!validCommanderIds.has(id) || !entry || typeof entry !== "object") continue;
+      cleanOfficers[id] = {
+        level: clampInt(entry.level, 1, 10, 1),
+        shards: clampInt(entry.shards, 0, 9999, 0)
+      };
+    }
+  }
+  s.officers = cleanOfficers;
+
+  // Sanitize Roster (length 4, no duplicates, only owned valid commanders)
+  const seenRoster = new Set();
+  const cleanRoster = [];
+  const rawRoster = Array.isArray(s.roster) ? s.roster : [];
+  for (let i = 0; i < 4; i++) {
+    const id = rawRoster[i];
+    if (typeof id === "string" && cleanOfficers[id] && !seenRoster.has(id)) {
+      seenRoster.add(id);
+      cleanRoster.push(id);
+    } else {
+      cleanRoster.push(null);
+    }
+  }
+  s.roster = cleanRoster;
+
+  // Sanitize Daily Orders against static DAILY_ORDER_TEMPLATES (prevents poisoned innerHTML titles/descs)
+  const tplById = new Map(DAILY_ORDER_TEMPLATES.map(t => [t.id, t]));
+  const rawOrders = Array.isArray(s.daily?.orders) ? s.daily.orders : [];
+  const cleanOrders = [];
+  for (const o of rawOrders) {
+    const tpl = o && typeof o.id === "string" ? tplById.get(o.id) : null;
+    if (!tpl) continue;
+    cleanOrders.push({
+      id: tpl.id,
+      type: tpl.type,
+      target: tpl.target,
+      progress: clampInt(o.progress, 0, tpl.target, 0),
+      claimed: !!o.claimed,
+      title: tpl.title,
+      desc: tpl.desc,
+      reward: { ...tpl.reward }
+    });
+  }
+  s.daily = {
+    date: typeof s.daily?.date === "string" ? s.daily.date.slice(0, 16) : "",
+    orders: cleanOrders.length === 3 ? cleanOrders : []
+  };
+
+  // Sanitize Login & Stats
+  s.login = {
+    lastClaimDate: typeof s.login?.lastClaimDate === "string" ? s.login.lastClaimDate.slice(0, 16) : "",
+    streakDay: clampInt(s.login?.streakDay, 0, LOGIN_CALENDAR.length - 1, 0),
+    totalClaimed: clampInt(s.login?.totalClaimed, 0, 100000, 0)
+  };
+  s.stats = {
+    totalKills: clampInt(s.stats?.totalKills, 0, 1e12, 0),
+    sectorsCleared: clampInt(s.stats?.sectorsCleared, 0, 1e9, 0),
+    bossesKilled: clampInt(s.stats?.bossesKilled, 0, 1e9, 0),
+    armistices: clampInt(s.stats?.armistices, 0, 1e7, 0),
+    doctrineResets: clampInt(s.stats?.doctrineResets, 0, 1e7, 0),
+    cratesOpened: clampInt(s.stats?.cratesOpened, 0, 1e9, 0),
+    abilitiesUsed: clampInt(s.stats?.abilitiesUsed, 0, 1e9, 0),
+    playTimeSec: clampNum(s.stats?.playTimeSec, 0, 1e11, 0)
+  };
   return s;
 }
 

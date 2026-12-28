@@ -501,10 +501,20 @@ export class CombatEngine {
     const nextTheater = getTheaterForSector(this.state.sector);
     if (clearedSector % 15 === 0 && clearedSector <= 90) {
       crazySdk.happytime();
+      const theaterNum = clearedSector / 15;
+      let bonusLine = `Theater ${theaterNum} Cleared! +${fmt(reward)}★`;
+      if (!this.state.theatersCleared[clearedSector]) {
+        this.state.theatersCleared[clearedSector] = true;
+        const bonusMedals = 15 * theaterNum;
+        this.state.crates += 2;
+        this.state.medals += bonusMedals;
+        bonusLine = `+2 Crates & +${bonusMedals} Medals • Next: ${clearedSector === 90 ? "ENDLESS FRONT" : nextTheater.theater.name}`;
+        this.onEvent("toast", `★ Theater ${theaterNum} Liberated! +2 Supply Crates & +${bonusMedals} Medals!`);
+      }
       this.showBanner(
-        clearedSector === 90 ? "ENDLESS FRONT UNLOCKED!" : `ENTERING ${nextTheater.theater.name.toUpperCase()}`,
-        `Theater Cleared! +${fmt(reward)}★`,
-        "#4ade80"
+        clearedSector === 90 ? "★ CAMPAIGN LIBERATED!" : "★ THEATER LIBERATED!",
+        bonusLine,
+        "#facc15"
       );
     } else if (secStats.isBoss) {
       this.showBanner("BOSS BUNKER DESTROYED!", `Advancing to Sector ${this.state.sector}`, "#facc15");

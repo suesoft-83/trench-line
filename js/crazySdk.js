@@ -40,6 +40,17 @@ class CrazyGamesWrapper {
         if (typeof this.sdk.init === "function") {
           await this.sdk.init();
         }
+        // CrazyGames SDK v3: sync platform frame mute state
+        if (typeof this.sdk.game?.settings?.muteAudio === "boolean") {
+          sound.setPlatformMuted(this.sdk.game.settings.muteAudio);
+        }
+        if (typeof this.sdk.game?.addSettingsChangeListener === "function") {
+          this.sdk.game.addSettingsChangeListener((newSettings) => {
+            if (typeof newSettings?.muteAudio === "boolean") {
+              sound.setPlatformMuted(newSettings.muteAudio);
+            }
+          });
+        }
         this.isLive = true;
       }
     } catch {
