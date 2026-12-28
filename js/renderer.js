@@ -114,7 +114,7 @@ export class BattleRenderer {
     }
 
     // 4. Allied Home Trench + ALL 6 Logistics Structures
-    this.drawAlliedTrench(ctx, pal, engine.state, t);
+    this.drawAlliedTrench(ctx, pal, engine.state, t, engine.pillboxFlash, engine.hospitalPulse);
 
     // 5. Enemy Trench / Boss Bunker with 3-Stage Damage
     this.drawEnemyBunker(ctx, pal, engine.bunker, theater, t);
@@ -125,6 +125,26 @@ export class BattleRenderer {
 
     // 7. Parachutes & Clickable Gold Bonus Crates
     for (const c of engine.parachutes) this.drawParachute(ctx, c, t);
+
+    // 7b. Telegraphed Boss Bunker Siege Warning Reticle
+    if (engine.bossTelegraph) {
+      const tg = engine.bossTelegraph;
+      const pct = 1 - tg.timer / tg.maxTimer;
+      const rx = Math.round(tg.x);
+      ctx.save();
+      ctx.strokeStyle = `rgba(239, 68, 68, ${0.55 + Math.sin(t * 24) * 0.35})`;
+      ctx.fillStyle = "rgba(239, 68, 68, 0.16)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(rx, GROUND_Y - 2, 26 * (1 - pct * 0.35), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fca5a5";
+      ctx.font = "bold 9px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠ INCOMING", rx, GROUND_Y - 28);
+      ctx.restore();
+    }
 
     // 8. Projectiles
     for (const p of engine.projectiles) this.drawProjectile(ctx, p);
@@ -245,7 +265,7 @@ export class BattleRenderer {
     ctx.restore();
   }
 
-  drawAlliedTrench(ctx, pal, state, t) {
+  drawAlliedTrench(ctx, pal, state, t, pillboxFlash = 0, hospitalPulse = 0) {
     const tr = state.trench;
 
     // 1. Intel Bunker Radio Mast (background left)
@@ -308,6 +328,14 @@ export class BattleRenderer {
       ctx.fillStyle = "#dc2626";
       ctx.fillRect(10, GROUND_Y - 20, 2, 7);
       ctx.fillRect(8, GROUND_Y - 18, 6, 2);
+      if (hospitalPulse > 0) {
+        const rad = (1 - hospitalPulse / 0.55) * 32;
+        ctx.strokeStyle = `rgba(74, 222, 128, ${hospitalPulse / 0.55})`;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(11, GROUND_Y - 16, rad, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // 4. Ammo Depot Crates
@@ -329,7 +357,14 @@ export class BattleRenderer {
       ctx.fillStyle = "#1e293b";
       ctx.fillRect(ALLY_TRENCH_X - 4, GROUND_Y - 20, 8, 4);
       ctx.fillStyle = "#cbd5e1";
-      ctx.fillRect(ALLY_TRENCH_X + 4, GROUND_Y - 19, 8, 2);
+      const rec = pillboxFlash > 0 ? 2 : 0;
+      ctx.fillRect(ALLY_TRENCH_X + 4 - rec, GROUND_Y - 19, 8, 2);
+      if (pillboxFlash > 0) {
+        ctx.fillStyle = "#fef08a";
+        ctx.fillRect(ALLY_TRENCH_X + 12, GROUND_Y - 21, 5, 5);
+        ctx.fillStyle = "#fb923c";
+        ctx.fillRect(ALLY_TRENCH_X + 16, GROUND_Y - 20, 3, 3);
+      }
     }
 
     // 6. Barbed Wire Coils

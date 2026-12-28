@@ -45,6 +45,7 @@ export class UIManager {
       intelHazard: document.getElementById("intel-hazard"),
       intelOfficers: document.getElementById("intel-officers"),
       theaterName: document.getElementById("theater-name"),
+      nextGoalPill: document.getElementById("next-goal-pill"),
       sectorLabel: document.getElementById("sector-label"),
       sectorHpFill: document.getElementById("sector-hp-fill"),
       onboardArtPill: document.getElementById("onboard-artillery-pill"),
@@ -499,6 +500,26 @@ export class UIManager {
     this.el.theaterName.textContent = endless
       ? `Endless: ${theater.name} (${modifier.name})`
       : theater.name;
+    if (this.el.nextGoalPill) {
+      const pendingM = getPendingMedals(s);
+      if (s.sector < 5) {
+        this.el.nextGoalPill.textContent = `🎯 Next: Boss Crate & Armistice (S5)`;
+      } else if (s.stats.armistices === 0 && pendingM > 0) {
+        this.el.nextGoalPill.textContent = `◈ Armistice Ready! (+${fmtInt(pendingM)} Medals)`;
+      } else if (s.sector <= 30 && !isDoctrineUnlocked(s)) {
+        const nextBoss = Math.ceil(s.sector / 5) * 5;
+        this.el.nextGoalPill.textContent = s.sector % 5 === 0
+          ? `☠ Boss Fight! War Doctrine at S31`
+          : `🎯 Boss S${nextBoss} • Doctrine at S31`;
+      } else if (s.sector <= 90) {
+        const nextTheaterSec = Math.ceil(s.sector / 15) * 15 + 1;
+        this.el.nextGoalPill.textContent = nextTheaterSec <= 90
+          ? `🎯 Next Theater in ${nextTheaterSec - s.sector} Sectors`
+          : `🏆 Campaign Finale at Sector 90`;
+      } else {
+        this.el.nextGoalPill.textContent = `∞ Endless Record: Sector ${s.highestSector}`;
+      }
+    }
     this.el.sectorLabel.textContent = endless
       ? `Endless Sector ${s.sector}`
       : `Sector ${s.sector} / 90`;

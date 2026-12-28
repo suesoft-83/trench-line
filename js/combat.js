@@ -47,6 +47,12 @@ export class CombatEngine {
     this.artilleryTargeting = false;
     this.sectorBanner = null;
     this.bossStallSec = 0;
+    this.bossTelegraph = null;
+    this.bossSpecialCd = 6.5;
+    this.bossTelegraph = null;
+    this.bossSpecialCd = 6.5;
+    this.pillboxFlash = 0;
+    this.hospitalPulse = 0;
     this.resetSector(true);
   }
 
@@ -537,6 +543,8 @@ export class CombatEngine {
     this.state.stats.playTimeSec += dt;
 
     if (this.supportShotCd > 0) this.supportShotCd = Math.max(0, this.supportShotCd - dt);
+    if (this.pillboxFlash > 0) this.pillboxFlash = Math.max(0, this.pillboxFlash - dt);
+    if (this.hospitalPulse > 0) this.hospitalPulse = Math.max(0, this.hospitalPulse - dt);
 
     // Periodic clickable Gold Bonus Parachute Crate
     this.bonusCrateTimer -= dt;
@@ -639,7 +647,8 @@ export class CombatEngine {
             splash: 0,
             isCrit: Math.random() < mults.critChance
           });
-          this.addParticles(ALLY_TRENCH_X + 12, GROUND_Y - 16, 2, "#fef08a", 15, 35, 10, 2);
+          this.pillboxFlash = 0.09;
+          this.addParticles(ALLY_TRENCH_X + 13, GROUND_Y - 18, 3, "#fef08a", 20, 48, 12, 2);
           sound.playMachineGun();
         }
       }
@@ -651,13 +660,17 @@ export class CombatEngine {
       const healInterval = Math.max(1.5, 5 / (1 + (this.state.doctrine.inf_3 || 0)));
       if (this.hospitalTimer >= healInterval) {
         this.hospitalTimer = 0;
+        this.hospitalPulse = 0.55;
         const pct = Math.min(0.45, hospLv * 0.025 * (1 + (this.state.doctrine.inf_3 || 0)));
+        let healedAny = false;
         for (const a of this.allies) {
           if (a.hp < a.maxHp) {
             a.hp = Math.min(a.maxHp, a.hp + a.maxHp * pct);
-            this.addParticles(a.x, a.y - 12, 2, "#4ade80", 10, 28, -20, 2);
+            this.addParticles(a.x, a.y - 12, 3, "#4ade80", 10, 28, -24, 2);
+            healedAny = true;
           }
         }
+        if (healedAny) this.addPopup(ALLY_TRENCH_X - 20, GROUND_Y - 28, "+HEAL", "#4ade80", false);
       }
     }
 
@@ -797,6 +810,9 @@ export class CombatEngine {
       if (wireLv > 0 && e.x < ALLY_TRENCH_X + 75) {
         moveSpeed *= wireSlow;
         e.hp -= wireDps * dt;
+        if (Math.random() < 0.14) {
+          this.addParticles(e.x, GROUND_Y - 4, 1, "#fde047", 12, 35, 90, 1.5);
+        }
         if (e.hp <= 0) {
           this.onEnemyKilled(e, mults);
           this.enemies.splice(i, 1);
@@ -843,8 +859,47 @@ export class CombatEngine {
 
     // Progressive Enemy Bunker Damage Particles (smoke < 45%, flames < 20%)
     if (this.bunker && this.bunker.hp > 0) {
-      if (this.bunker.isBoss) this.bossStallSec += dt;
-      else this.bossStallSec = 0;
+      if (this.bunker.isBoss) {
+        this.bossStallSec += dt;
+        // Telegraphed Boss Siege Attack (pulsing red reticle for 1.2s -> heavy blast!)
+        if (this.bossTelegraph) {
+          this.bossTelegraph.timer -= dt;
+          if (this.bossTelegraph.timer <= 0) {
+            const tx = this.bossTelegraph.x;
+            this.bossTelegraph = null;
+            this.spawnExplosion(tx, GROUND_Y, 54, true);
+            this.addPopup(tx, GROUND_Y - 32, "BOSS BLAST!", "#f87171", true);
+            const blastDmg = secStats.troopDmg * 2.6;
+            for (let ai = this.allies.length - 1; ai >= 0; ai--) {
+              const a = this.allies[ai];
+              if (a.kind === "air") continue;
+              if (Math.abs(a.x - tx) <= 46) {
+                const shieldMult = a.shielded ? Math.max(0.3, 1 - 0.2 * arm2) : 1;
+                a.hp -= blastDmg * shieldMult;
+                a.hitFlash = 0.14;
+                if (a.hp <= 0) {
+                  this.addParticles(a.x, a.y - 8, 4, "#9ca3af", 10, 40, 150, 2);
+                  this.allies.splice(ai, 1);
+                }
+              }
+            }
+          }
+        } else {
+          this.bossSpecialCd -= dt;
+          if (this.bossSpecialCd <= 0) {
+            this.bossSpecialCd = 7.5;
+            const groundAllies = this.allies.filter(a => a.kind !== "air");
+            if (groundAllies.length > 0) {
+              const lead = groundAllies.reduce((best, a) => (a.x > best.x ? a : best), groundAllies[0]);
+              this.bossTelegraph = { x: clamp(lead.x, ALLY_TRENCH_X + 35, ENEMY_TRENCH_X - 45), timer: 1.2, maxTimer: 1.2 };
+              sound.playArtilleryWhistle();
+            }
+          }
+        }
+      } else {
+        this.bossStallSec = 0;
+        this.bossTelegraph = null;
+      }
       const hpRatio = this.bunker.hp / this.bunker.maxHp;
       if (hpRatio < 0.45 && Math.random() < 0.22) {
         this.addParticles(this.bunker.x + randRange(-14, 14), GROUND_Y - (this.bunker.isBoss ? 30 : 18), 1, "#57534e", 6, 18, -32, 3);
